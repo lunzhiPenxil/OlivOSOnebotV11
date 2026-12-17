@@ -1,0 +1,49 @@
+{
+  "$schema": "https://plugin.olivos.run/api/v1/feed/schemas/plugin-manifest.schema.json",
+  "schema_version": 1,
+  "namespace": "OlivOSOnebotV11",
+  "summary": "基于 OlivOS 的 OneBot V11 协议端，支持多后端对多账号、多平台的连接。",
+  "description": "基于 OlivOS 的 OneBot V11 协议端，采用分端口与无扩展实现方式，支持多账号、多后端、多平台接入，并提供 ID 映射与群组映射能力。",
+  "category": "adapter",
+  "tags": ["olivos", "onebot", "adapter", "official"],
+  "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/lunzhiPenxil/OlivOSOnebotV11",
+  "repository": "https://github.com/lunzhiPenxil/OlivOSOnebotV11",
+  "docs": "https://github.com/lunzhiPenxil/OlivOSOnebotV11#readme",
+  "issues": "https://github.com/lunzhiPenxil/OlivOSOnebotV11/issues",
+  "maintainers": [
+    {
+      "name": "lunzhiPenxil",
+      "github": "lunzhiPenxil",
+      "url": "https://github.com/lunzhiPenxil"
+    }
+  ],
+  "compatibility": {
+    "min_olivos_svn": 100
+  },
+  "dependencies": {
+    "plugins": [],
+    "optional_plugins": [],
+    "conflicts": [],
+    "python": [
+      {
+        "package": "websocket-client",
+        "import_name": "websocket",
+        "optional": false,
+        "builtin_expected": true,
+        "reason": "OneBot WebSocket 连接"
+      },
+      {
+        "package": "websockets",
+        "import_name": "websockets",
+        "optional": false,
+        "builtin_expected": true,
+        "reason": "新版本正向 WebSocket 服务端"
+      }
+    ]
+  },
+  "release": {
+    "asset_name": "OlivOSOnebotV11.opk",
+    "tag_pattern": "^v?[0-9]+\\.[0-9]+\\.[0-9]+$"
+  }
+}

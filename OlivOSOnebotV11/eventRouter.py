@@ -394,8 +394,7 @@ class rxEvent(object):
             ])
         try:
             if bot_hash in OlivOSOnebotV11.websocketLink.clientDict:
-                for client in OlivOSOnebotV11.websocketLink.clientDict[bot_hash]:
-                    client.send(self.rvMsg)
+                OlivOSOnebotV11.websocketLink.send(bot_hash, self.rvMsg)
         except Exception as e:
             skip_result = '%s\n%s' % (
                 str(e),

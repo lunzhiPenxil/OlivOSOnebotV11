@@ -39,6 +39,27 @@ def init_websocket(server_conf, ws_path):
     websocketLinkObj.run()
 
 
+def remove_client(bot_hash, client):
+    clients = clientDict.get(bot_hash)
+    if not clients:
+        return
+    try:
+        clients.remove(client)
+    except ValueError:
+        pass
+
+
+def send(bot_hash, message):
+    sent = 0
+    for client in list(clientDict.get(bot_hash, [])):
+        try:
+            client.send(message)
+            sent += 1
+        except Exception:
+            remove_client(bot_hash, client)
+    return sent
+
+
 class server(object):
     def __init__(
         self,
@@ -87,6 +108,7 @@ class server(object):
         )
 
     def on_close(self, ws, close_status_code, close_msg):
+        remove_client(self.Proc_config['hash'], ws)
         OlivOSOnebotV11.main.ProcObj.log(
             0,
             str(self.Proc_config['ws_path']) + ' - closed for [' + self.Proc_config['hash'] + ']',
@@ -142,10 +164,7 @@ class server(object):
         clientDict.setdefault(self.Proc_config['hash'], [])
         clientDict[self.Proc_config['hash']].append(ws)
         ws.run_forever()
-        try:
-            clientDict[self.Proc_config['hash']].remove(ws)
-        except (KeyError, ValueError):
-            pass
+        remove_client(self.Proc_config['hash'], ws)
         self.Proc_data['ws_obj'] = None
         self.Proc_data['ws_item'] = None
         OlivOSOnebotV11.main.ProcObj.log(

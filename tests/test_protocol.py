@@ -882,3 +882,42 @@ def test_main_event_dispatches_notice_event(monkeypatch):
     proc = object()
     main.Event.poke(event, proc)
     assert calls == [('poke', event, proc)]
+
+
+def test_websocket_link_prunes_closed_connection_before_send():
+    proc = _setup_bot()
+    alive = _Sink()
+
+    class _ClosedClient(object):
+        def send(self, message):
+            raise RuntimeError('Connection is already closed.')
+
+    closed = _ClosedClient()
+    websocketLink.clientDict['bot-a'] = [closed, alive]
+    websocketLink.send('bot-a', '{"post_type": "meta_event"}')
+
+    assert alive.messages == ['{"post_type": "meta_event"}']
+    assert closed not in websocketLink.clientDict['bot-a']
+    assert alive in websocketLink.clientDict['bot-a']
+
+    websocketLink.clientDict['bot-a'] = [closed, alive]
+    main.r_httpConfDict['bot-a'] = {'hash': 'bot-a', 'path': []}
+    plugin_event = SimpleNamespace(
+        bot_info=SimpleNamespace(hash='bot-a'),
+        base_info={'self_id': '42', 'time': 1700000000},
+        data=None,
+    )
+    eventRouter.rxEvent('heartbeat', plugin_event, proc).doRouter()
+    assert closed not in websocketLink.clientDict['bot-a']
+    assert len(alive.messages) == 2
+    assert all('Traceback' not in message for _, message, _ in proc.logs)
+
+
+def test_websocket_link_on_close_removes_client():
+    _setup_bot()
+    conf = {'hash': 'bot-a', 'path': ['ws://127.0.0.1:8080/ws']}
+    server_obj = websocketLink.server(conf, conf['path'][0])
+    ws = object()
+    websocketLink.clientDict['bot-a'] = [ws]
+    server_obj.on_close(ws, 1000, '')
+    assert websocketLink.clientDict['bot-a'] == []

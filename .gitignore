@@ -1,0 +1,10 @@
+build
+*.egg-info
+__pycache__
+.codex
+.ci
+test-results
+.coverage
+.coverage.*
+.pytest_cache
+flake8_output.log

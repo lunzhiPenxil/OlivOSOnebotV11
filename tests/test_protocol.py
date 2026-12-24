@@ -921,3 +921,53 @@ def test_websocket_link_on_close_removes_client():
     websocketLink.clientDict['bot-a'] = [ws]
     server_obj.on_close(ws, 1000, '')
     assert websocketLink.clientDict['bot-a'] == []
+
+
+def test_message_event_can_use_array_format():
+    class _ArrayPara(object):
+        def __init__(self, para_type, data):
+            self.type = para_type
+            self.data = data
+
+        def CQ(self):
+            if self.type == 'at':
+                return '[CQ:at,qq=%s]' % self.data['id']
+            return str(self.data['text'])
+
+    main.messagePostFormat = 'array'
+    data = SimpleNamespace(
+        group_id=100,
+        host_id=200,
+        user_id=42,
+        message_id=9,
+        sub_type='normal',
+        message=SimpleNamespace(data=[
+            _ArrayPara('text', {'text': 'hello'}),
+            _ArrayPara('at', {'id': '42'}),
+        ]),
+        sender={'name': 'Alice'},
+    )
+    payload = _event_payload('group_message', data)
+    assert payload['message'] == [
+        {'type': 'text', 'data': {'text': 'hello'}},
+        {'type': 'at', 'data': {'qq': '42'}},
+    ]
+    assert payload['raw_message'] == 'hello[CQ:at,qq=42]'
+
+
+def test_message_format_init_and_persistence(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert eventRouter.initMessageFormat() == 'string'
+    main.messagePostFormat = 'array'
+    eventRouter.saveBotInfo({}, {}, {}, {})
+    config_path = tmp_path / 'plugin/data/OlivOSOnebotV11/config.json'
+    saved = json.loads(config_path.read_text(encoding='utf-8'))
+    assert saved['message_format'] == 'array'
+    assert eventRouter.initMessageFormat() == 'array'
+    main.messagePostFormat = 'string'
+    eventRouter.saveBotInfo({}, {}, {}, {})
+    saved = json.loads(config_path.read_text(encoding='utf-8'))
+    assert 'message_format' not in saved
+    assert eventRouter.initMessageFormat() == 'string'
+    assert eventRouter.normalize_message_format(' ARRAY ') == 'array'
+    assert eventRouter.normalize_message_format('invalid') == 'string'

@@ -81,6 +81,7 @@
       }
       button,
       input,
+      select,
       textarea {
         font: inherit;
         color: inherit;
@@ -534,7 +535,7 @@
           </div>
         </div>
         <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-        <nav class="tabs" role="tablist" aria-label="接入方式">
+        <nav class="tabs" role="tablist" aria-label="配置分类">
           <button
             id="tab-forward_ws"
             class="tab is-active"
@@ -582,6 +583,18 @@
           >
             反向 HTTP
           </button>
+          <button
+            id="tab-general"
+            class="tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-general"
+            data-tab="general"
+            tabindex="-1"
+          >
+            通用
+          </button>
         </nav>
         <section
           id="panel-forward_ws"
@@ -625,6 +638,28 @@
         >
           <p class="panel-description">由插件以 HTTP POST 向填写的地址推送 OneBot 事件。</p>
           <div id="cards-reverse_http" class="cards"></div>
+        </section>
+        <section
+          id="panel-general"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-general"
+          data-panel="general"
+          hidden
+        >
+          <p class="panel-description">影响所有账号的通用协议设置。</p>
+          <div class="cards">
+            <div class="account-card">
+              <div class="field field-narrow">
+                <label class="field-label" for="message-format-select">消息上报格式</label>
+                <select id="message-format-select" class="field-control">
+                  <option value="string">字符串（CQ 码）</option>
+                  <option value="array">消息段数组（array）</option>
+                </select>
+                <p class="field-hint">控制消息事件中 message 字段的格式；raw_message 始终为 CQ 码字符串。选择 array 时按 OneBot V11 消息段数组上报。</p>
+              </div>
+            </div>
+          </div>
         </section>
       </main>
     </div>
@@ -1192,6 +1227,10 @@
             container.append(rendered.card);
           });
         }
+        const formatSelect = document.getElementById('message-format-select');
+        if (formatSelect) {
+          formatSelect.value = model && model.message_format === 'array' ? 'array' : 'string';
+        }
         setActiveSection(activeSection);
       }
 
@@ -1291,7 +1330,10 @@
         syncButtons();
         showNotice('正在保存配置…', 'info');
         try {
-          const result = await request(EVENTS.save, { routes: collectRoutes() }, 30000);
+          const result = await request(EVENTS.save, {
+            routes: collectRoutes(),
+            message_format: document.getElementById('message-format-select').value,
+          }, 30000);
           model = result;
           dirty = false;
           renderAll();
@@ -1307,6 +1349,13 @@
       }
 
       document.addEventListener('input', (event) => {
+        const target = event.target;
+        if (target && target.classList && target.classList.contains('field-control')) {
+          dirty = true;
+        }
+      });
+
+      document.addEventListener('change', (event) => {
         const target = event.target;
         if (target && target.classList && target.classList.contains('field-control')) {
           dirty = true;

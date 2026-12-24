@@ -174,6 +174,21 @@ def _route_entry(source, bot_hash):
     return None
 
 
+def _message_format():
+    value = getattr(OlivOSOnebotV11.main, 'messagePostFormat', 'string')
+    if isinstance(value, str) and value.strip().lower() == 'array':
+        return 'array'
+    return 'string'
+
+
+def _parse_message_format(value):
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ('string', 'array'):
+            return text
+    raise WebUIError('消息上报格式必须是 string 或 array')
+
+
 def build_state():
     main = OlivOSOnebotV11.main
     accounts = []
@@ -251,6 +266,7 @@ def build_state():
     return {
         'version': APP_VERSION,
         'svn': APP_SVN,
+        'message_format': _message_format(),
         'accounts': accounts,
         'routes': routes,
     }
@@ -457,6 +473,9 @@ def save_state(payload, Proc=None):
     unknown = [name for name in routes if name not in SECTIONS]
     if unknown:
         raise WebUIError('未知的配置项：%s' % str(unknown[0]))
+    message_format = None
+    if 'message_format' in payload:
+        message_format = _parse_message_format(payload.get('message_format'))
     bot_info_dict = main.botInfoDict
     if not bot_info_dict:
         raise WebUIError('当前没有可用账号，无法保存配置')
@@ -549,6 +568,8 @@ def save_state(payload, Proc=None):
 
     _check_duplicate_ports(new_ws, new_http, bot_info_dict)
 
+    if message_format is not None:
+        main.messagePostFormat = message_format
     OlivOSOnebotV11.eventRouter.saveBotInfo(new_ws, new_rws, new_http, new_rhttp)
     main.confDict = new_ws
     main.r_confDict = new_rws

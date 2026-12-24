@@ -25,6 +25,8 @@ mappingIdDict = {}
 
 eventRegDict = {}
 
+messagePostFormat = 'string'
+
 pluginName = 'OlivOSOnebotV11协议端'
 
 
@@ -36,6 +38,7 @@ class Event(object):
         global ProcObj
         global confDict, r_confDict
         global httpConfDict, r_httpConfDict
+        global messagePostFormat
         ProcObj = Proc
         for bot_info_hash in ProcObj.Proc_data['bot_info_dict']:
             botInfoDict[bot_info_hash] = ProcObj.Proc_data['bot_info_dict'][bot_info_hash]
@@ -43,6 +46,7 @@ class Event(object):
         httpConfDict, r_httpConfDict = OlivOSOnebotV11.eventRouter.initHttpBotInfo(
             ProcObj.Proc_data['bot_info_dict']
         )
+        messagePostFormat = OlivOSOnebotV11.eventRouter.initMessageFormat()
         OlivOSOnebotV11.websocketServer.start_websocket(confDict)
         OlivOSOnebotV11.websocketLink.start_websocket(r_confDict)
         OlivOSOnebotV11.httpServer.start_http(httpConfDict)

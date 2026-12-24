@@ -23,6 +23,7 @@ def test_init_after_updates_module_globals(monkeypatch):
         'initHttpBotInfo',
         lambda bot_info_dict: (http_route, reverse_http_route)
     )
+    monkeypatch.setattr(eventRouter, 'initMessageFormat', lambda: 'array')
     monkeypatch.setattr(websocketServer, 'start_websocket', lambda value: started.append(('server', value)))
     monkeypatch.setattr(websocketLink, 'start_websocket', lambda value: started.append(('link', value)))
     monkeypatch.setattr(httpServer, 'start_http', lambda value: started.append(('http', value)))
@@ -43,6 +44,7 @@ def test_init_after_updates_module_globals(monkeypatch):
     assert main.r_confDict is reverse_route
     assert main.httpConfDict is http_route
     assert main.r_httpConfDict is reverse_http_route
+    assert main.messagePostFormat == 'array'
     assert started == [
         ('server', route),
         ('link', reverse_route),

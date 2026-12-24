@@ -26,6 +26,7 @@ Onebot V11 for OlivOS
 + 反向 WS：每个账号需要连接的 WebSocket 地址列表（逐条添加）、`access_token` 与重连间隔（秒）。
 + 正向 HTTP：每个账号的监听地址、监听端口（留空表示停用）与 `access_token`。
 + 反向 HTTP：每个账号的上报地址列表（逐条添加）、`secret` 与 `timeout`。
++ 通用：消息上报格式，可选字符串（CQ 码）或消息段数组（array）。
 
 修改后点击「保存并重载」，配置会写入 `plugin/data/OlivOSOnebotV11/config.json` 并触发插件重新加载。
 
@@ -107,6 +108,8 @@ Onebot V11 for OlivOS
     ]
 }
 ```
+
+配置还支持顶层字段`message_format`，取值为`string`（默认，消息事件的`message`使用CQ码字符串）或`array`（使用OneBot V11消息段数组），也可以在WebUI的「通用」标签页切换。该设置同时作用于正向/反向WebSocket与HTTP上报；事件中的`raw_message`始终为CQ码字符串，动作参数中的`message`同时兼容字符串与消息段数组。
 
 你还可以在`route`中设置正向WS服务，这表明了每个账号将会在分别对应的端口开启正向WS服务，如果设置成功，你将会看到如下日志内容
 

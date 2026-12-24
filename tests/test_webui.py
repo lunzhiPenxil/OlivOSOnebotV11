@@ -926,3 +926,38 @@ def test_plain_menu_event_does_not_use_webui_handler(monkeypatch):
     main.Event.menu(event, proc)
 
     assert calls == []
+
+
+def test_state_and_save_message_format():
+    proc = _setup_accounts()
+    assert webuiAPI.build_state()['message_format'] == 'string'
+
+    payload = _state_payload()
+    payload['message_format'] = 'array'
+    result = webuiAPI.save_state(payload, proc)
+    assert result['message_format'] == 'array'
+    assert main.messagePostFormat == 'array'
+    saved = json.loads(CONFIG_PATH.read_text(encoding='utf-8'))
+    assert saved['message_format'] == 'array'
+
+    payload = _state_payload()
+    payload['message_format'] = 'string'
+    result = webuiAPI.save_state(payload, proc)
+    assert result['message_format'] == 'string'
+    assert main.messagePostFormat == 'string'
+    saved = json.loads(CONFIG_PATH.read_text(encoding='utf-8'))
+    assert 'message_format' not in saved
+
+
+@pytest.mark.parametrize('value', ['xml', 1, None, [], {}])
+def test_save_rejects_invalid_message_format(value):
+    proc = _setup_accounts()
+    payload = _state_payload()
+    payload['message_format'] = value
+
+    with pytest.raises(webuiAPI.WebUIError, match='消息上报格式'):
+        webuiAPI.save_state(payload, proc)
+
+    assert main.messagePostFormat == 'string'
+    assert proc.restart_count == 0
+    assert not CONFIG_PATH.exists()

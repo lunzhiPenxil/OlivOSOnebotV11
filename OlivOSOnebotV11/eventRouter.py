@@ -18,9 +18,36 @@ import OlivOS
 import OlivOSOnebotV11
 
 
+DEFAULT_MESSAGE_FORMAT = 'string'
+
+
 def releaseDir(dir_path):
     if not os.path.exists(dir_path):
         os.makedirs(dir_path)
+
+
+def normalize_message_format(value):
+    if isinstance(value, str) and value.strip().lower() == 'array':
+        return 'array'
+    return DEFAULT_MESSAGE_FORMAT
+
+
+def current_message_format():
+    return normalize_message_format(
+        getattr(OlivOSOnebotV11.main, 'messagePostFormat', DEFAULT_MESSAGE_FORMAT)
+    )
+
+
+def initMessageFormat():
+    path = './plugin/data/OlivOSOnebotV11/config.json'
+    try:
+        with open(path, 'r', encoding='utf-8') as conf_f:
+            conf_obj = json.loads(conf_f.read())
+    except Exception:
+        conf_obj = None
+    if type(conf_obj) is not dict:
+        conf_obj = {}
+    return normalize_message_format(conf_obj.get('message_format'))
 
 
 def initBotInfo(bot_info: dict, default_port=55009):
@@ -239,6 +266,8 @@ def saveBotInfo(data, r_data, http_data=None, r_http_data=None):
                     if key in conf_this:
                         res_this[key] = conf_this[key]
                 res['r-http-route'].append(res_this)
+        if current_message_format() == 'array':
+            res['message_format'] = 'array'
         with open(path, 'w', encoding='utf-8') as conf_f:
             conf_f.write(
                 json.dumps(
@@ -538,7 +567,9 @@ class eventRouter(object):
         eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
         eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
         eventObj.rvData['message'] = paraMapper(
-            message_paras, msgType=kwargs.get('msgType', 'para'))
+            message_paras,
+            msgType='para' if current_message_format() == 'array' else 'msg'
+        )
         eventObj.rvData['raw_message'] = paraMapper(message_paras, msgType='msg')
         eventObj.rvData['anonymous'] = None
         eventObj.rvData['font'] = backport_int(getattr(eventData, 'font', None) or 1)
@@ -577,7 +608,9 @@ class eventRouter(object):
         eventObj.rvData['message_id'] = setMappingIdDict(botHash, backport_int(eventData.message_id))
         eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
         eventObj.rvData['message'] = paraMapper(
-            message_paras, msgType=kwargs.get('msgType', 'para'))
+            message_paras,
+            msgType='para' if current_message_format() == 'array' else 'msg'
+        )
         eventObj.rvData['raw_message'] = paraMapper(message_paras, msgType='msg')
         eventObj.rvData['font'] = backport_int(getattr(eventData, 'font', None) or 1)
         eventObj.rvData['sender'] = {

@@ -562,7 +562,10 @@ class eventRouter(object):
             sender_data = {}
         eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'message')
         eventObj.rvData['message_type'] = 'group'
-        eventObj.rvData['sub_type'] = getattr(eventData, 'sub_type', None) or 'normal'
+        sub_type = getattr(eventData, 'sub_type', None)
+        if sub_type not in ('normal', 'anonymous', 'notice'):
+            sub_type = 'normal'
+        eventObj.rvData['sub_type'] = sub_type
         eventObj.rvData['message_id'] = setMappingIdDict(botHash, backport_int(eventData.message_id))
         eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
         eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
@@ -604,7 +607,10 @@ class eventRouter(object):
             sender_data = {}
         eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'message')
         eventObj.rvData['message_type'] = 'private'
-        eventObj.rvData['sub_type'] = getattr(eventData, 'sub_type', None) or 'friend'
+        sub_type = getattr(eventData, 'sub_type', None)
+        if sub_type not in ('friend', 'group', 'other'):
+            sub_type = 'friend'
+        eventObj.rvData['sub_type'] = sub_type
         eventObj.rvData['message_id'] = setMappingIdDict(botHash, backport_int(eventData.message_id))
         eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
         eventObj.rvData['message'] = paraMapper(

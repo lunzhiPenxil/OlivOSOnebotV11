@@ -971,3 +971,44 @@ def test_message_format_init_and_persistence(tmp_path, monkeypatch):
     assert eventRouter.initMessageFormat() == 'string'
     assert eventRouter.normalize_message_format(' ARRAY ') == 'array'
     assert eventRouter.normalize_message_format('invalid') == 'string'
+
+
+@pytest.mark.parametrize('raw_sub_type,expected', [
+    ('normal', 'normal'),
+    ('anonymous', 'anonymous'),
+    ('notice', 'notice'),
+    ('group', 'normal'),
+    ('unknown', 'normal'),
+    (None, 'normal'),
+])
+def test_group_message_sub_type_is_normalized_for_onebot(raw_sub_type, expected):
+    data = SimpleNamespace(
+        group_id=100,
+        host_id=200,
+        user_id=42,
+        message_id=9,
+        sub_type=raw_sub_type,
+        message=SimpleNamespace(data=[SimpleNamespace(CQ=lambda: 'hello')]),
+        sender={'name': 'Alice'},
+    )
+    payload = _event_payload('group_message', data)
+    assert payload['sub_type'] == expected
+
+
+@pytest.mark.parametrize('raw_sub_type,expected', [
+    ('friend', 'friend'),
+    ('group', 'group'),
+    ('other', 'other'),
+    ('private', 'friend'),
+    (None, 'friend'),
+])
+def test_private_message_sub_type_is_normalized_for_onebot(raw_sub_type, expected):
+    data = SimpleNamespace(
+        user_id=42,
+        message_id=10,
+        sub_type=raw_sub_type,
+        message=SimpleNamespace(data=[SimpleNamespace(CQ=lambda: 'hello')]),
+        sender={'nickname': 'Bob'},
+    )
+    payload = _event_payload('private_message', data)
+    assert payload['sub_type'] == expected

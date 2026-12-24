@@ -1,5 +1,5 @@
 # OlivOSOnebotV11
-Onebot V11 for OlivOS
+OneBot V11 for OlivOS
 
 基于[OlivOS](https://github.com/OlivOS-Team/OlivOS)的[OneBot](https://onebot.dev/)协议端，可以基于OlivOS实现**多后端**对**多账号**、**多平台**的支持。
 
@@ -11,9 +11,14 @@ Onebot V11 for OlivOS
 
 ### 项目特点
 + 采用了无扩展的实现方式，采用分端口的方式完美的实现了对于多账号的支持，可以无修改的支持现存的`OnebotV11`协议应用后端。  
++ 同时支持正向/反向 WebSocket 与正向/反向 HTTP，可按账号配置端口、监听地址与 `access_token` / `secret` 鉴权。  
 + 采用了ID映射机制，可以使CQ时代的后端完全无修改的适配诸如`QQ开放平台`这类ID并非纯数字的平台。  
 + 采用了群组映射机制，可以使CQ时代的后端完全无修改的适配诸如`KOOK`、`Discord`这类存在多层群组的平台。  
++ 提供 OlivOS WebUI 配置界面，支持连接参数与消息上报格式（CQ 码字符串 / 消息段数组）配置。  
 + 多账号，丰富的映射机制，以及完整的交叉支持，基于先进的`OlivOS`对于大量平台的适配使得本项目可以完美的支持多账号，多后端，多平台的组合。  
+
+### 安装
+从[Releases](https://github.com/lunzhiPenxil/OlivOSOnebotV11/releases)下载 `OlivOSOnebotV11.opk`，放入 OlivOS 的 `plugin/app/` 目录（或在 OlivOS 插件市场中搜索安装），然后重载插件或重启 OlivOS。
 
 ### 开始使用
 在不进行任何设置的前提下即可使用本插件，未设置时将在第一次启动时为每个账号生成一个可用端口；可以通过 WebUI 或配置文件查看并修改配置。
@@ -30,9 +35,15 @@ Onebot V11 for OlivOS
 
 修改后点击「保存并重载」，配置会写入 `plugin/data/OlivOSOnebotV11/config.json` 并触发插件重新加载。
 
+#### 界面预览
+
+![WebUI 正向 WS 配置](_static/webui_forward_ws.png)
+
+![WebUI 通用设置](_static/webui_general.png)
+
 
 ### 进阶使用
-在`OlivOS`的`0.9.7`版本后的启动流程中你将能直接在日志中看到如下内容，其表明了每个已被加载的账号被分配到的的`hash`
+在`OlivOS`的`0.9.7`版本后的启动流程中你将能直接在日志中看到如下内容，其表明了每个已被加载的账号被分配到的`hash`
 
 ```powershell
 [2022-03-23 23:06:50] - [INFO] - init account from [./conf/account.json] ... done
@@ -225,6 +236,14 @@ HTTP状态码含义如下：成功执行动作为`200`；请求体不是合法JS
 
 WS/HTTP 调用支持常见 OneBot V11 动作（发送私聊/群/通用消息、撤回消息、获取消息与登录信息、好友/群/成员查询、点赞、群管理、请求处理、运行状态与版本信息等）。`send_private_msg`、`send_group_msg`、`send_msg`支持`auto_escape`；WS 与 HTTP 响应统一包含`status`、`retcode`、`data`（无数据时为`null`）以及请求中携带的`echo`；未知动作返回`retcode=1404`，参数缺失或类型错误返回`retcode=1400`，执行失败返回`retcode=1500`。
 
+消息事件的 `sub_type` 按 OneBot V11 规范进行归一化：群消息为 `normal`、`anonymous` 或 `notice`（其他平台值回退为 `normal`），私聊消息为 `friend`、`group` 或 `other`（其他值回退为 `friend`）。
+
+### ID 映射
+
+对于 QQ 频道等使用非纯数字 ID 的平台，插件会通过确定性规则将原始 ID 映射为数字 ID 后再上报；事件中的 `user_id`、`group_id`、`message_id`、`sender` 等字段与动作参数会双向转换。
+
+消息内容中的 `at`、`reply`、`forward`、`node`、`poke`、`contact` 等消息段以及 CQ 码中的 ID 也会经过同一映射，下游调用动作时自动还原为平台原始 ID；`get_msg` 返回的消息内容与 `delete_msg` / `get_msg` 的 `message_id` 同样同步转换。机器人自身的平台 openid 会统一映射为事件中的 `self_id`，@ 本机时与 `self_id` 保持一致，下游 @ 本机时再还原为平台 openid。
+
 ### 安全提示
 
 正向HTTP与正向WS默认监听`0.0.0.0`，但都可以在 WebUI 或配置文件中通过`host`改为`127.0.0.1`等地址。如果将端口暴露到本机之外，请务必设置`access_token`；反向HTTP设置了`secret`时，接收端应校验`X-Signature`，避免伪造事件；反向WS配置`access_token`时插件会在握手请求中携带`Authorization: Bearer`。WebUI 可维护上述所有地址、端口、令牌、密钥与超时配置，也可以直接编辑配置文件。
@@ -234,3 +253,7 @@ WS/HTTP 调用支持常见 OneBot V11 动作（发送私聊/群/通用消息、�
 ### 需要注意
 
 本插件虽然可以基于[OlivOS](https://github.com/OlivOS-Team/OlivOS)实现后端服务的跨平台，但是仍然需要后端服务本身给予足够的业务逻辑支持。
+
+### 许可证
+
+本项目基于 AGPLv3 许可证开源，详见 [LICENSE](LICENSE)。

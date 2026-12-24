@@ -950,7 +950,7 @@ def test_message_event_can_use_array_format():
     payload = _event_payload('group_message', data)
     assert payload['message'] == [
         {'type': 'text', 'data': {'text': 'hello'}},
-        {'type': 'at', 'data': {'qq': '42'}},
+        {'type': 'at', 'data': {'qq': 42}},
     ]
     assert payload['raw_message'] == 'hello[CQ:at,qq=42]'
 
@@ -1012,3 +1012,169 @@ def test_private_message_sub_type_is_normalized_for_onebot(raw_sub_type, expecte
     )
     payload = _event_payload('private_message', data)
     assert payload['sub_type'] == expected
+
+
+def test_message_segment_ids_are_mapped_for_events_and_actions():
+    _setup_bot()
+    raw_at = '3CF645D21848832C2285266BE8970AA1'
+    raw_reply = 'raw-message-id'
+    mapped_at = eventRouter.setMappingIdDict('bot-a', raw_at)
+    mapped_reply = eventRouter.setMappingIdDict('bot-a', raw_reply)
+    assert mapped_at != raw_at
+    assert mapped_reply != raw_reply
+
+    para_api = eventRouter.OlivOS.messageAPI.PARA
+    paras = [
+        para_api.text(text='hi '),
+        para_api.at(id=raw_at, name='Bot'),
+        para_api.reply(id=raw_reply),
+    ]
+    data = SimpleNamespace(
+        group_id=100,
+        host_id=200,
+        user_id=42,
+        message_id=9,
+        sub_type='normal',
+        message=SimpleNamespace(data=paras),
+        sender={'name': 'Alice'},
+    )
+
+    main.messagePostFormat = 'string'
+    payload = _event_payload('group_message', data)
+    expected_cq = 'hi [CQ:at,qq=%s,name=Bot][CQ:reply,id=%s]' % (mapped_at, mapped_reply)
+    assert payload['message'] == expected_cq
+    assert payload['raw_message'] == expected_cq
+    assert paras[1].data['id'] == raw_at
+    assert paras[2].data['id'] == raw_reply
+
+    main.messagePostFormat = 'array'
+    payload = _event_payload('group_message', data)
+    assert payload['message'] == [
+        {'type': 'text', 'data': {'text': 'hi '}},
+        {'type': 'at', 'data': {'qq': mapped_at}},
+        {'type': 'reply', 'data': {'id': mapped_reply}},
+    ]
+    assert payload['raw_message'] == expected_cq
+
+    built = eventRouter.build_send_message(
+        {
+            'message': [
+                {'type': 'at', 'data': {'qq': mapped_at}},
+                {'type': 'reply', 'data': {'id': mapped_reply}},
+                {'type': 'text', 'data': {'text': 'hi'}},
+            ]
+        },
+        'bot-a',
+    )
+    assert built.mode_rx == 'olivos_para'
+    assert built.data[0].type == 'at' and built.data[0].data['id'] == raw_at
+    assert built.data[1].type == 'reply' and built.data[1].data['id'] == raw_reply
+
+    fallback = eventRouter.paraRvMapper(
+        '[CQ:at,qq=%s] [CQ:reply,id=%s]' % (mapped_at, mapped_reply),
+        'bot-a',
+    )
+    assert fallback.mode_rx == 'old_string'
+    assert fallback.get('old_string') == '[CQ:at,qq=%s] [CQ:reply,id=%s]' % (raw_at, raw_reply)
+
+
+def test_get_msg_and_delete_msg_map_message_ids_and_content():
+    _setup_bot()
+    raw_at = '3CF645D21848832C2285266BE8970AA1'
+    raw_reply = 'raw-message-id'
+    mapped_at = eventRouter.setMappingIdDict('bot-a', raw_at)
+    mapped_reply = eventRouter.setMappingIdDict('bot-a', raw_reply)
+    calls = []
+
+    class _PluginEvent(object):
+        bot_info = SimpleNamespace(hash='bot-a')
+
+        def delete_msg(self, message_id):
+            calls.append(('delete_msg', message_id))
+
+        def get_msg(self, message_id):
+            calls.append(('get_msg', message_id))
+            return {
+                'active': True,
+                'data': {
+                    'message_id': mapped_reply,
+                    'id': mapped_reply,
+                    'sender': {'id': mapped_at, 'name': 'Alice'},
+                    'time': 1700000000,
+                    'message': '[CQ:at,qq=%s]' % raw_at,
+                    'raw_message': '[CQ:at,qq=%s]' % raw_at,
+                },
+            }
+
+    delete_event = SimpleNamespace(
+        plugin_event=_PluginEvent(),
+        params={'message_id': mapped_reply},
+        active=True,
+        rvData=None,
+    )
+    eventRouter.actionRouter.delete_msg(delete_event)
+    assert calls[-1] == ('delete_msg', raw_reply)
+
+    get_event = SimpleNamespace(
+        plugin_event=_PluginEvent(),
+        params={'message_id': mapped_reply},
+        active=True,
+        rvData=None,
+    )
+    eventRouter.actionRouter.get_msg(get_event)
+    assert calls[-1] == ('get_msg', str(raw_reply))
+    assert get_event.rvData['message'] == '[CQ:at,qq=%s]' % mapped_at
+    assert get_event.rvData['raw_message'] == '[CQ:at,qq=%s]' % mapped_at
+
+
+def test_self_openid_mention_maps_to_self_id():
+    _setup_bot()
+    raw_self = '3CF645D21848832C2285266BE8970AA1'
+    para_api = eventRouter.OlivOS.messageAPI.PARA
+    paras = [
+        para_api.at(id=raw_self, name='Bot'),
+        para_api.text(text=' hi'),
+    ]
+    data = SimpleNamespace(
+        group_id=100,
+        host_id=200,
+        user_id=7,
+        message_id=9,
+        sub_type='normal',
+        message=SimpleNamespace(data=paras),
+        sender={'name': 'Alice'},
+        extend={
+            'sub_self_open_id': raw_self,
+            'sub_self_id': '6097069013434874784',
+        },
+    )
+
+    payload = _event_payload('group_message', data)
+
+    assert payload['self_id'] == 42
+    assert payload['message'] == '[CQ:at,qq=42,name=Bot] hi'
+    assert payload['raw_message'] == '[CQ:at,qq=42,name=Bot] hi'
+
+    built = eventRouter.build_send_message(
+        {'message': [{'type': 'at', 'data': {'qq': 42}}]},
+        'bot-a',
+    )
+    assert built.data[0].type == 'at'
+    assert built.data[0].data['id'] == raw_self
+    fallback = eventRouter.paraRvMapper('[CQ:at,qq=42]', 'bot-a')
+    assert fallback.get('old_string') == '[CQ:at,qq=%s]' % raw_self
+
+
+def test_host_qqguild_self_openid_fallback_maps_mentions():
+    proc = _setup_bot()
+    raw_self = '3CF645D21848832C2285266BE8970AA1'
+    proc.Proc_data = {'qqGuildv2_self_openid': {'bot-a': raw_self}}
+
+    message = eventRouter.paraRvMapper(
+        [{'type': 'at', 'data': {'qq': 42}}],
+        'bot-a',
+    )
+    assert message.data[0].data['id'] == raw_self
+
+    para = eventRouter.OlivOS.messageAPI.PARA.at(id=raw_self, name='Bot')
+    assert eventRouter.paraMapper([para], msgType='msg', botHash='bot-a') == '[CQ:at,qq=42,name=Bot]'

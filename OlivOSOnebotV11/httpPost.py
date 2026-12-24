@@ -109,7 +109,8 @@ def build_quick_reply(plugin_event, payload):
             [OlivOS.messageAPI.PARA.text(text=reply)]
         )
     else:
-        message = OlivOSOnebotV11.eventRouter.paraRvMapper(reply)
+        bot_hash = getattr(getattr(plugin_event, 'bot_info', None), 'hash', None)
+        message = OlivOSOnebotV11.eventRouter.paraRvMapper(reply, bot_hash)
     if as_bool(payload.get('at_sender', False)):
         event_data = getattr(plugin_event, 'data', None)
         user_id = getattr(event_data, 'user_id', None)

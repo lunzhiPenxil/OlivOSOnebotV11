@@ -8,7 +8,9 @@
 @Desc      :   None
 '''
 
+import copy
 import json
+import re
 import traceback
 import os
 import time
@@ -314,6 +316,59 @@ def mapped_self_id(bot_hash, plugin_event=None):
     return setMappingIdDict(bot_hash, backport_int(raw_id))
 
 
+def _host_self_open_id(bot_hash):
+    procs = []
+    proc = getattr(OlivOSOnebotV11.main, 'ProcObj', None)
+    if proc is not None:
+        procs.append(proc)
+    gproc = getattr(getattr(OlivOS, 'pluginAPI', None), 'gProc', None)
+    if gproc is not None and gproc not in procs:
+        procs.append(gproc)
+    for proc_this in procs:
+        proc_data = getattr(proc_this, 'Proc_data', None)
+        if isinstance(proc_data, dict):
+            mapping = proc_data.get('qqGuildv2_self_openid')
+            if isinstance(mapping, dict):
+                value = mapping.get(bot_hash)
+                if value is not None and str(value) != '':
+                    return str(value)
+    return None
+
+
+def _ensure_self_alias_entry(bot_hash, plugin_event=None):
+    mapped = mapped_self_id(bot_hash, plugin_event)
+    entry = OlivOSOnebotV11.main.selfIdDict.get(bot_hash)
+    if not isinstance(entry, dict):
+        entry = {'raw': [], 'send': None, 'mapped': mapped}
+        OlivOSOnebotV11.main.selfIdDict[bot_hash] = entry
+    else:
+        entry['mapped'] = mapped
+    if entry.get('send') is None:
+        openid = _host_self_open_id(bot_hash)
+        if openid is not None:
+            if openid not in entry['raw']:
+                entry['raw'].append(openid)
+            entry['send'] = openid
+    return entry
+
+
+def _register_self_aliases(bot_hash, plugin_event, event_data=None):
+    entry = _ensure_self_alias_entry(bot_hash, plugin_event)
+    extend = getattr(event_data, 'extend', None)
+    if not isinstance(extend, dict):
+        return entry
+    for key in ('sub_self_open_id', 'sub_self_id'):
+        value = extend.get(key)
+        if value is None or str(value) == '':
+            continue
+        text = str(value)
+        if text not in entry['raw']:
+            entry['raw'].append(text)
+        if key == 'sub_self_open_id' or entry.get('send') is None:
+            entry['send'] = text
+    return entry
+
+
 def build_event_base(bot_hash, plugin_event, post_type):
     base_info = getattr(plugin_event, 'base_info', None)
     if not isinstance(base_info, dict):
@@ -321,6 +376,7 @@ def build_event_base(bot_hash, plugin_event, post_type):
     event_time = base_info.get('time')
     if event_time is None:
         event_time = backport_int(time.time())
+    _register_self_aliases(bot_hash, plugin_event, getattr(plugin_event, 'data', None))
     return {
         'time': event_time,
         'self_id': mapped_self_id(bot_hash, plugin_event),
@@ -434,36 +490,167 @@ class rxEvent(object):
             ])
 
 
-def paraMapper(paraList, msgType='para'):
+SEGMENT_ID_FIELDS = {
+    'at': ('qq', 'id'),
+    'reply': ('id',),
+    'forward': ('id',),
+    'node': ('id', 'user_id'),
+    'poke': ('id', 'qq', 'user_id', 'target_id'),
+    'contact': ('id',),
+}
+
+CQ_CODE_PATTERN = re.compile(r'\[CQ:([A-Za-z0-9_]+)(,[^\]]*)?\]')
+
+
+def _map_id_outgoing(bot_hash, value):
+    if bot_hash is None or value is None:
+        return value
+    if isinstance(value, str) and value.strip() == 'all':
+        return 'all'
+    entry = _ensure_self_alias_entry(bot_hash)
+    if str(value) in entry['raw']:
+        return entry['mapped']
+    return setMappingIdDict(bot_hash, backport_int(value))
+
+
+def _map_id_incoming(bot_hash, value):
+    if bot_hash is None or value is None:
+        return value
+    if isinstance(value, str) and value.strip() == 'all':
+        return 'all'
+    entry = _ensure_self_alias_entry(bot_hash)
+    if entry.get('send') is not None and str(value) == str(entry['mapped']):
+        return entry['send']
+    return getMappingIdDict(bot_hash, value)
+
+
+def _map_para_data_outgoing(bot_hash, para_type, data):
+    if not isinstance(data, dict):
+        return data
+    mapped = dict(data)
+    if bot_hash is None:
+        return mapped
+    fields = SEGMENT_ID_FIELDS.get(para_type, ())
+    for field in fields:
+        if field in mapped and mapped[field] is not None:
+            mapped[field] = _map_id_outgoing(bot_hash, mapped[field])
+    return mapped
+
+
+def _map_cq_string_outgoing(bot_hash, text):
+    if bot_hash is None or not isinstance(text, str) or '[CQ:' not in text:
+        return text
+
+    def replace(match):
+        cq_type = match.group(1)
+        params = match.group(2) or ''
+        fields = SEGMENT_ID_FIELDS.get(cq_type, ())
+        if not fields or not params:
+            return match.group(0)
+        parts = params.split(',')
+        changed = False
+        new_parts = []
+        for part in parts:
+            if '=' in part:
+                key, value = part.split('=', 1)
+                if key in fields and value and value.strip() != 'all':
+                    mapped = _map_id_outgoing(bot_hash, value)
+                    if str(mapped) != value:
+                        value = str(mapped)
+                        changed = True
+                part = key + '=' + value
+            new_parts.append(part)
+        if not changed:
+            return match.group(0)
+        return '[CQ:' + cq_type + ','.join(new_parts) + ']'
+
+    return CQ_CODE_PATTERN.sub(replace, text)
+
+
+def _map_cq_string_incoming(bot_hash, text):
+    if bot_hash is None or not isinstance(text, str) or '[CQ:' not in text:
+        return text
+
+    def replace(match):
+        cq_type = match.group(1)
+        params = match.group(2) or ''
+        fields = SEGMENT_ID_FIELDS.get(cq_type, ())
+        if not fields or not params:
+            return match.group(0)
+        parts = params.split(',')
+        changed = False
+        new_parts = []
+        for part in parts:
+            if '=' in part:
+                key, value = part.split('=', 1)
+                if key in fields and value and value.strip() != 'all':
+                    unmapped = _map_id_incoming(bot_hash, value)
+                    if str(unmapped) != value:
+                        value = str(unmapped)
+                        changed = True
+                part = key + '=' + value
+            new_parts.append(part)
+        if not changed:
+            return match.group(0)
+        return '[CQ:' + cq_type + ','.join(new_parts) + ']'
+
+    return CQ_CODE_PATTERN.sub(replace, text)
+
+
+def paraMapper(paraList, msgType='para', botHash=None):
     res = []
     if 'para' == msgType:
         for para in paraList:
-            tmp_para = para.__dict__
-            if para.type == 'at':
-                tmp_para = {}
-                tmp_para['type'] = 'at'
-                tmp_para['data'] = {}
-                tmp_para['data']['qq'] = para.data['id']
-            res.append(tmp_para)
+            para_type = getattr(para, 'type', None)
+            data = _map_para_data_outgoing(botHash, para_type, getattr(para, 'data', None))
+            if para_type == 'at':
+                tmp_para = {'type': 'at', 'data': {}}
+                tmp_para['data']['qq'] = data.get('id') if isinstance(data, dict) else None
+                res.append(tmp_para)
+            else:
+                res.append({'type': para_type, 'data': data})
     elif 'msg' == msgType:
         res = ''
         for para in paraList:
-            res += para.CQ()
+            para_type = getattr(para, 'type', None)
+            data = _map_para_data_outgoing(botHash, para_type, getattr(para, 'data', None))
+            if botHash is None:
+                res += para.CQ()
+                continue
+            copied = copy.copy(para)
+            copied.data = data
+            res += copied.CQ()
     return res
 
 
-def paraRvMapper(paraList):
+def _map_segment_incoming(bot_hash, segment):
+    if not isinstance(segment, dict):
+        return segment
+    segment_type = segment.get('type')
+    data = segment.get('data')
+    if not isinstance(data, dict):
+        return segment
+    mapped = dict(data)
+    if bot_hash is not None:
+        fields = SEGMENT_ID_FIELDS.get(segment_type, ())
+        for field in fields:
+            if field in mapped and mapped[field] is not None:
+                mapped[field] = _map_id_incoming(bot_hash, mapped[field])
+    if segment_type == 'at':
+        at_data = {'id': mapped.get('qq')}
+        if mapped.get('name') is not None:
+            at_data['name'] = mapped.get('name')
+        return {'type': 'at', 'data': at_data}
+    return {'type': segment_type, 'data': mapped}
+
+
+def paraRvMapper(paraList, botHash=None):
     res = None
     res_list = []
     if type(paraList) is list:
         for para in paraList:
-            tmp_para = para
+            tmp_para = _map_segment_incoming(botHash, para)
             tmp_para_this = None
-            if para['type'] == 'at':
-                tmp_para = {}
-                tmp_para['type'] = 'at'
-                tmp_para['data'] = {}
-                tmp_para['data']['id'] = para['data']['qq']
             if hasattr(OlivOS.messageAPI.PARA, tmp_para['type']):
                 tmp_para_this = getattr(OlivOS.messageAPI.PARA, tmp_para['type'])(**tmp_para['data'])
             res_list.append(tmp_para_this)
@@ -474,19 +661,19 @@ def paraRvMapper(paraList):
     else:
         res = OlivOS.messageAPI.Message_templet(
             'old_string',
-            str(paraList)
+            _map_cq_string_incoming(botHash, str(paraList))
         )
     return res
 
 
-def build_send_message(params):
+def build_send_message(params, botHash=None):
     message = params['message']
     if as_bool(params.get('auto_escape', False)) and isinstance(message, str):
         return OlivOS.messageAPI.Message_templet(
             'olivos_para',
             [OlivOS.messageAPI.PARA.text(text=message)]
         )
-    return paraRvMapper(message)
+    return paraRvMapper(message, botHash)
 
 
 def updateHostIdDict(botHash, hostId, groupId):
@@ -571,9 +758,10 @@ class eventRouter(object):
         eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
         eventObj.rvData['message'] = paraMapper(
             message_paras,
-            msgType='para' if current_message_format() == 'array' else 'msg'
+            msgType='para' if current_message_format() == 'array' else 'msg',
+            botHash=botHash
         )
-        eventObj.rvData['raw_message'] = paraMapper(message_paras, msgType='msg')
+        eventObj.rvData['raw_message'] = paraMapper(message_paras, msgType='msg', botHash=botHash)
         eventObj.rvData['anonymous'] = None
         eventObj.rvData['font'] = backport_int(getattr(eventData, 'font', None) or 1)
         sender = {
@@ -615,9 +803,10 @@ class eventRouter(object):
         eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
         eventObj.rvData['message'] = paraMapper(
             message_paras,
-            msgType='para' if current_message_format() == 'array' else 'msg'
+            msgType='para' if current_message_format() == 'array' else 'msg',
+            botHash=botHash
         )
-        eventObj.rvData['raw_message'] = paraMapper(message_paras, msgType='msg')
+        eventObj.rvData['raw_message'] = paraMapper(message_paras, msgType='msg', botHash=botHash)
         eventObj.rvData['font'] = backport_int(getattr(eventData, 'font', None) or 1)
         eventObj.rvData['sender'] = {
             'user_id': eventObj.rvData['user_id'],
@@ -935,8 +1124,9 @@ class txEvent(object):
 
 class actionRouter(object):
     def get_msg(eventObj):
+        botHash = getattr(getattr(eventObj.plugin_event, 'bot_info', None), 'hash', None)
         res = eventObj.plugin_event.get_msg(
-            message_id=str(eventObj.params['message_id'])
+            message_id=str(getMappingIdDict(botHash, eventObj.params['message_id']))
         )
         if res is None:
             eventObj.rvData = {}
@@ -948,8 +1138,14 @@ class actionRouter(object):
             eventObj.rvData['sender']['user_id'] = backport_int(res['data']['sender']['id'])
             eventObj.rvData['sender']['nickname'] = res['data']['sender']['name']
             eventObj.rvData['time'] = res['data']['time']
-            eventObj.rvData['message'] = res['data']['message']
-            eventObj.rvData['raw_message'] = res['data']['raw_message']
+            message = res['data']['message']
+            raw_message = res['data']['raw_message']
+            if isinstance(message, str):
+                message = _map_cq_string_outgoing(botHash, message)
+            if isinstance(raw_message, str):
+                raw_message = _map_cq_string_outgoing(botHash, raw_message)
+            eventObj.rvData['message'] = message
+            eventObj.rvData['raw_message'] = raw_message
         else:
             eventObj.active = False
 
@@ -1132,7 +1328,7 @@ class actionRouter(object):
         eventObj.plugin_event.send(
             send_type='private',
             target_id=getMappingIdDict(botHash, str(eventObj.params['user_id'])),
-            message=build_send_message(eventObj.params)
+            message=build_send_message(eventObj.params, botHash)
         )
         eventObj.rvData = None
 
@@ -1147,7 +1343,7 @@ class actionRouter(object):
         eventObj.plugin_event.send(
             send_type='group',
             target_id=getMappingIdDict(botHash, str(eventObj.params['group_id'])),
-            message=build_send_message(eventObj.params),
+            message=build_send_message(eventObj.params, botHash),
             host_id=getMappingIdDict(botHash, getHostIdDict(
                 botHash=botHash,
                 groupId=str(eventObj.params['group_id'])
@@ -1181,14 +1377,15 @@ class actionRouter(object):
         eventObj.plugin_event.send(
             send_type=eventObj.params['message_type'],
             target_id=getMappingIdDict(botHash, tmp_targetId),
-            message=build_send_message(eventObj.params),
+            message=build_send_message(eventObj.params, botHash),
             host_id=getMappingIdDict(botHash, tmp_hostId)
         )
         eventObj.rvData = None
 
     def delete_msg(eventObj):
+        botHash = getattr(getattr(eventObj.plugin_event, 'bot_info', None), 'hash', None)
         eventObj.plugin_event.delete_msg(
-            message_id=eventObj.params['message_id']
+            message_id=getMappingIdDict(botHash, eventObj.params['message_id'])
         )
         eventObj.rvData = None
 

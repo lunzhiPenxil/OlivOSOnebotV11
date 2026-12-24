@@ -25,6 +25,8 @@ mappingIdDict = {}
 
 eventRegDict = {}
 
+selfIdDict = {}
+
 messagePostFormat = 'string'
 
 pluginName = 'OlivOSOnebotV11协议端'

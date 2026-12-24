@@ -79,6 +79,7 @@ def _reset_plugin_state():
     main.hostIdDict.clear()
     main.mappingIdDict.clear()
     main.eventRegDict.clear()
+    main.selfIdDict.clear()
     main.messagePostFormat = 'string'
 
     websocket_link.clientList.clear()

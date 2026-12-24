@@ -15,5 +15,6 @@ from . import websocketServer
 from . import httpServer
 from . import httpPost
 from . import eventRouter
+from . import webuiAPI
 if platform.system() == 'Windows':
     from . import GUI

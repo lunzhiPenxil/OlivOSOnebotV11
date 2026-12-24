@@ -15,6 +15,13 @@
             "model" : "all"
         }
     ],
+    "webui_config": [
+        {
+            "title": "OneBot V11 配置",
+            "type": "iframe",
+            "path": "webui/index.html"
+        }
+    ],
     "menu_config": [
         {
             "title": "正向WS配置",

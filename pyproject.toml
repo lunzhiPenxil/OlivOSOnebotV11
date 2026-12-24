@@ -39,7 +39,7 @@ Issues = "https://github.com/lunzhiPenxil/OlivOSOnebotV11/issues"
 packages = ["OlivOSOnebotV11"]
 
 [tool.setuptools.package-data]
-OlivOSOnebotV11 = ["app.json", "LICENSE"]
+OlivOSOnebotV11 = ["app.json", "LICENSE", "webui/index.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,1118 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>OlivOS Onebot V11 协议端</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f5f6f8;
+        --panel: #ffffff;
+        --text: #20252b;
+        --muted: #626b75;
+        --line: #dce1e6;
+        --accent: #00a0ea;
+        --brand: #006c98;
+        --primary-bg: #edf7fc;
+        --primary-hover: #dfeff7;
+        --primary-border: #a6d8ef;
+        --hover: #e6f3f9;
+        --selected-bg: #e6f3f9;
+        --selected-text: #006c98;
+        --on-accent: #ffffff;
+        --danger: #b82c35;
+        --danger-bg: #fdeeee;
+        --danger-border: #f0b6bb;
+        --success: #2d6b48;
+        --success-bg: #eef7f2;
+        --success-border: #b9ddc6;
+        --focus-ring: #00a0ea44;
+        --radius-control: 4px;
+        --radius-panel: 8px;
+        --radius-pill: 999px;
+        --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+          "PingFang SC", system-ui, sans-serif;
+        --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI", monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --bg: #191b1f;
+          --panel: #22252a;
+          --text: #eaedf0;
+          --muted: #aab1ba;
+          --line: #3b4047;
+          --accent: #00a0ea;
+          --brand: #63cfff;
+          --primary-bg: #183442;
+          --primary-hover: #214657;
+          --primary-border: #356078;
+          --hover: #2b3940;
+          --selected-bg: #004a66;
+          --selected-text: #effaff;
+          --on-accent: #ffffff;
+          --danger: #ff9296;
+          --danger-bg: #3b2427;
+          --danger-border: #6b3439;
+          --success: #8ac9a4;
+          --success-bg: #1f3329;
+          --success-border: #335646;
+          --focus-ring: #00a0ea66;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-ui);
+        font-size: 14px;
+        line-height: 1.5;
+        letter-spacing: 0;
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      .page-shell {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .app-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 16px 24px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .brand-mark {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        flex-shrink: 0;
+        border-radius: var(--radius-panel);
+        background: var(--accent);
+        color: var(--on-accent);
+        font-family: var(--font-mono);
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      .brand-copy {
+        min-width: 0;
+      }
+      .brand-copy h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .brand-subtitle {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        border: 1px solid var(--primary-border);
+        border-radius: var(--radius-panel);
+        background: var(--primary-bg);
+        color: var(--brand);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .content {
+        width: 100%;
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 20px 24px 32px;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-panel);
+      }
+      .toolbar-hint {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .toolbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 36px;
+        padding: 7px 14px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-control);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+        white-space: nowrap;
+      }
+      .button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .button-primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+      .button-primary:hover:not(:disabled) {
+        filter: brightness(0.94);
+      }
+      .button-secondary {
+        background: var(--panel);
+        border-color: var(--line);
+        color: var(--brand);
+      }
+      .button-secondary:hover:not(:disabled) {
+        background: var(--hover);
+        border-color: var(--primary-border);
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .notice {
+        margin-top: 12px;
+        padding: 9px 12px;
+        border: 1px solid var(--primary-border);
+        border-radius: var(--radius-control);
+        background: var(--primary-bg);
+        color: var(--brand);
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      .notice[hidden] {
+        display: none;
+      }
+      .notice-success {
+        border-color: var(--success-border);
+        background: var(--success-bg);
+        color: var(--success);
+      }
+      .notice-error {
+        border-color: var(--danger-border);
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+      .tabs {
+        display: flex;
+        gap: 2px;
+        margin: 20px 0 16px;
+        border-bottom: 1px solid var(--line);
+        overflow-x: auto;
+        scrollbar-width: thin;
+      }
+      .tab {
+        appearance: none;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        border-radius: var(--radius-control) var(--radius-control) 0 0;
+        padding: 9px 14px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 14px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+      .tab:hover {
+        background: var(--hover);
+        color: var(--text);
+      }
+      .tab.is-active {
+        border-bottom-color: var(--accent);
+        background: var(--primary-bg);
+        color: var(--selected-text);
+        font-weight: 600;
+      }
+      .tab-panel[hidden] {
+        display: none;
+      }
+      .panel-description {
+        margin: 0 0 12px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .cards {
+        display: grid;
+        gap: 12px;
+      }
+      .account-card {
+        padding: 16px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-panel);
+        transition: border-color 140ms ease, box-shadow 140ms ease;
+      }
+      .account-card:focus-within {
+        border-color: var(--primary-border);
+        box-shadow: 0 0 0 1px var(--primary-border);
+      }
+      .account-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .account-monogram {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        flex-shrink: 0;
+        border-radius: var(--radius-pill);
+        background: var(--primary-bg);
+        color: var(--brand);
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .account-identity {
+        min-width: 0;
+        flex: 1;
+      }
+      .account-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+      }
+      .account-hash {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .account-tag {
+        flex-shrink: 0;
+        padding: 2px 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-panel);
+        background: var(--bg);
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: 11px;
+      }
+      .field-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 14px;
+      }
+      .field {
+        min-width: 0;
+      }
+      .field-narrow {
+        max-width: 340px;
+      }
+      .field-wide {
+        grid-column: 1 / -1;
+      }
+      .field-label {
+        display: block;
+        margin-bottom: 5px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .field-control {
+        display: block;
+        width: 100%;
+        min-height: 36px;
+        padding: 7px 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-control);
+        background: var(--panel);
+        color: var(--text);
+        transition: border-color 140ms ease, box-shadow 140ms ease;
+      }
+      .field-control::placeholder {
+        color: var(--muted);
+        opacity: 0.85;
+      }
+      .field-control:hover {
+        border-color: var(--primary-border);
+      }
+      .field-control:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px var(--focus-ring);
+      }
+      .field-textarea {
+        min-height: 84px;
+        padding: 8px 10px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        line-height: 1.55;
+        resize: vertical;
+      }
+      .field-hint {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .secret-control {
+        display: flex;
+        gap: 6px;
+      }
+      .secret-control .field-control {
+        flex: 1;
+        min-width: 0;
+      }
+      .secret-toggle {
+        flex-shrink: 0;
+        min-height: 36px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-control);
+        background: var(--panel);
+        color: var(--brand);
+        font-size: 12px;
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease;
+      }
+      .secret-toggle:hover {
+        background: var(--hover);
+        border-color: var(--primary-border);
+      }
+      .empty-state {
+        padding: 28px 16px;
+        background: var(--panel);
+        border: 1px dashed var(--line);
+        border-radius: var(--radius-panel);
+        text-align: center;
+      }
+      .empty-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .empty-hint {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      @media (max-width: 640px) {
+        .app-header {
+          padding: 14px 16px;
+        }
+        .brand-subtitle {
+          display: none;
+        }
+        .content {
+          padding: 14px 16px 24px;
+        }
+        .toolbar {
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .toolbar-actions {
+          width: 100%;
+        }
+        .toolbar-actions .button {
+          flex: 1;
+        }
+        .field-narrow {
+          max-width: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="app-header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">11</span>
+          <div class="brand-copy">
+            <h1>OlivOS Onebot V11 协议端</h1>
+            <p class="brand-subtitle">管理每个账号的 OneBot V11 接入方式</p>
+          </div>
+        </div>
+        <span id="version-badge" class="badge" hidden></span>
+      </header>
+      <main class="content">
+        <div class="toolbar">
+          <p class="toolbar-hint">修改后点击「保存并重载」，配置会写入插件数据目录并触发插件重新加载。</p>
+          <div class="toolbar-actions">
+            <button id="refresh-button" class="button button-secondary" type="button">重新加载配置</button>
+            <button id="save-button" class="button button-primary" type="button" disabled>保存并重载</button>
+          </div>
+        </div>
+        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <nav class="tabs" role="tablist" aria-label="接入方式">
+          <button
+            id="tab-forward_ws"
+            class="tab is-active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-forward_ws"
+            data-tab="forward_ws"
+          >
+            正向 WS
+          </button>
+          <button
+            id="tab-reverse_ws"
+            class="tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-reverse_ws"
+            data-tab="reverse_ws"
+            tabindex="-1"
+          >
+            反向 WS
+          </button>
+          <button
+            id="tab-forward_http"
+            class="tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-forward_http"
+            data-tab="forward_http"
+            tabindex="-1"
+          >
+            正向 HTTP
+          </button>
+          <button
+            id="tab-reverse_http"
+            class="tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-reverse_http"
+            data-tab="reverse_http"
+            tabindex="-1"
+          >
+            反向 HTTP
+          </button>
+        </nav>
+        <section
+          id="panel-forward_ws"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-forward_ws"
+          data-panel="forward_ws"
+        >
+          <p class="panel-description">为每个账号开启正向 WebSocket 服务，供 OneBot 客户端连接。</p>
+          <div id="cards-forward_ws" class="cards"></div>
+        </section>
+        <section
+          id="panel-reverse_ws"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-reverse_ws"
+          data-panel="reverse_ws"
+          hidden
+        >
+          <p class="panel-description">由插件主动连接你填写的 WebSocket 地址并接收事件与动作。</p>
+          <div id="cards-reverse_ws" class="cards"></div>
+        </section>
+        <section
+          id="panel-forward_http"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-forward_http"
+          data-panel="forward_http"
+          hidden
+        >
+          <p class="panel-description">为每个账号开启正向 HTTP API 服务，供 OneBot 客户端调用。</p>
+          <div id="cards-forward_http" class="cards"></div>
+        </section>
+        <section
+          id="panel-reverse_http"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-reverse_http"
+          data-panel="reverse_http"
+          hidden
+        >
+          <p class="panel-description">由插件以 HTTP POST 向填写的地址推送 OneBot 事件。</p>
+          <div id="cards-reverse_http" class="cards"></div>
+        </section>
+      </main>
+    </div>
+    <script>
+      'use strict';
+
+      const EVENTS = {
+        state: 'OlivOSOnebotV11_WebUI_State',
+        save: 'OlivOSOnebotV11_WebUI_Save',
+      };
+      const SECTION_NAMES = ['forward_ws', 'reverse_ws', 'forward_http', 'reverse_http'];
+
+      const pending = new Map();
+      const fieldRefs = new Map();
+      let sequence = 0;
+      let model = null;
+      let dirty = false;
+      let loading = false;
+      let saving = false;
+      let activeSection = 'forward_ws';
+
+      function el(tag, options, extra) {
+        const node = document.createElement(tag);
+        const opts = options || {};
+        if (opts.className) node.className = opts.className;
+        if (opts.text !== undefined && opts.text !== null) node.textContent = String(opts.text);
+        if (opts.attrs) {
+          for (const key of Object.keys(opts.attrs)) {
+            const value = opts.attrs[key];
+            if (value === false || value === null || value === undefined) continue;
+            node.setAttribute(key, value === true ? '' : String(value));
+          }
+        }
+        const children = opts.children || (extra && extra.children) || [];
+        for (const child of children) {
+          if (child) node.append(child);
+        }
+        return node;
+      }
+
+      function request(eventName, payload, timeoutMs) {
+        if (window.parent === window) {
+          return Promise.reject(new Error('请从 OlivOS WebUI 的「插件页面」打开本页面。'));
+        }
+        const requestId = `${Date.now()}-${++sequence}`;
+        return new Promise((resolve, reject) => {
+          const timer = window.setTimeout(() => {
+            pending.delete(requestId);
+            reject(new Error('请求超时，请稍后重试。'));
+          }, timeoutMs || 15000);
+          pending.set(requestId, { resolve, reject, timer });
+          window.parent.postMessage(
+            { type: 'olivos:plugin_event', event: eventName, request_id: requestId, payload },
+            '*',
+          );
+        });
+      }
+
+      window.addEventListener('message', (event) => {
+        if (event.source !== window.parent) return;
+        const data = event.data;
+        if (!data || data.type !== 'olivos:plugin_reply' || typeof data.request_id !== 'string') return;
+        const task = pending.get(data.request_id);
+        if (!task) return;
+        pending.delete(data.request_id);
+        window.clearTimeout(task.timer);
+        if (typeof data.error === 'string') {
+          task.reject(new Error(data.error));
+          return;
+        }
+        const payload = data.payload;
+        if (!payload || payload.ok !== true) {
+          const message =
+            payload && typeof payload.error === 'string' ? payload.error : '插件返回了无效的数据。';
+          task.reject(new Error(message));
+          return;
+        }
+        task.resolve(payload.result);
+      });
+
+      function showNotice(message, kind) {
+        const node = document.getElementById('notice');
+        if (!message) {
+          node.hidden = true;
+          node.textContent = '';
+          node.className = 'notice';
+          return;
+        }
+        node.hidden = false;
+        node.className = `notice notice-${kind || 'info'}`;
+        node.textContent = message;
+      }
+
+      function syncButtons() {
+        const busy = loading || saving;
+        const refreshButton = document.getElementById('refresh-button');
+        const saveButton = document.getElementById('save-button');
+        const hasAccounts = Boolean(model && Array.isArray(model.accounts) && model.accounts.length > 0);
+        refreshButton.disabled = busy;
+        refreshButton.textContent = loading ? '正在加载…' : '重新加载配置';
+        refreshButton.setAttribute('aria-busy', String(loading));
+        saveButton.disabled = busy || !hasAccounts;
+        saveButton.textContent = saving ? '正在保存…' : '保存并重载';
+        saveButton.setAttribute('aria-busy', String(saving));
+        if (!hasAccounts && !busy) saveButton.title = '当前没有可用账号';
+        else saveButton.removeAttribute('title');
+      }
+
+      function setActiveSection(section) {
+        activeSection = section;
+        for (const button of document.querySelectorAll('[data-tab]')) {
+          const active = button.dataset.tab === section;
+          button.classList.toggle('is-active', active);
+          button.setAttribute('aria-selected', String(active));
+          button.tabIndex = active ? 0 : -1;
+        }
+        for (const panel of document.querySelectorAll('[data-panel]')) {
+          panel.hidden = panel.dataset.panel !== section;
+        }
+      }
+
+      function makeField(labelText, controlId, control, hint) {
+        const hintNode =
+          typeof hint === 'string' ? el('p', { className: 'field-hint', text: hint }) : hint;
+        return el('div', { className: 'field' }, {
+          children: [
+            el('label', { className: 'field-label', attrs: { for: controlId }, text: labelText }),
+            control,
+            hintNode,
+          ],
+        });
+      }
+
+      function buildPortField(section, id, value, placeholder, hintForPort, emptyHint) {
+        const input = el('input', {
+          className: 'field-control',
+          attrs: {
+            id,
+            type: 'number',
+            min: '1',
+            max: '65535',
+            step: '1',
+            inputmode: 'numeric',
+            placeholder,
+            'data-section': section,
+            'data-field': 'port',
+          },
+        });
+        input.value = value === null || value === undefined ? '' : String(value);
+        const hint = el('p', { className: 'field-hint' });
+        function updateHint() {
+          const text = input.value.trim();
+          if (/^[0-9]+$/.test(text)) {
+            const port = Number(text);
+            hint.textContent =
+              port >= 1 && port <= 65535 ? hintForPort(port) : '端口需在 1 至 65535 之间。';
+          } else {
+            hint.textContent = emptyHint;
+          }
+        }
+        input.addEventListener('input', updateHint);
+        updateHint();
+        return { input, hint };
+      }
+
+      function buildPathField(section, id, value) {
+        const textarea = el('textarea', {
+          className: 'field-control field-textarea',
+          attrs: {
+            id,
+            rows: '3',
+            placeholder: 'ws://127.0.0.1:8080/onebot/v11/ws',
+            spellcheck: 'false',
+            'data-section': section,
+            'data-field': 'path',
+          },
+        });
+        textarea.value = Array.isArray(value) ? value.join('\n') : '';
+        return textarea;
+      }
+
+      function buildSecretControl(section, id, fieldName, value, placeholder) {
+        const input = el('input', {
+          className: 'field-control',
+          attrs: {
+            id,
+            type: 'password',
+            placeholder,
+            autocomplete: 'off',
+            spellcheck: 'false',
+            'data-section': section,
+            'data-field': fieldName,
+          },
+        });
+        input.value = value || '';
+        const toggle = el('button', {
+          className: 'secret-toggle',
+          attrs: { type: 'button', 'aria-label': '显示内容', 'aria-pressed': 'false' },
+          text: '显示',
+        });
+        toggle.addEventListener('click', () => {
+          const show = input.type === 'password';
+          input.type = show ? 'text' : 'password';
+          toggle.textContent = show ? '隐藏' : '显示';
+          toggle.setAttribute('aria-pressed', String(show));
+          toggle.setAttribute('aria-label', show ? '隐藏内容' : '显示内容');
+        });
+        const wrapper = el('div', { className: 'secret-control' }, { children: [input, toggle] });
+        return { wrapper, input };
+      }
+
+      function renderAccountCard(section, account, index, routeData) {
+        const fields = {};
+        const idPrefix = `field-${section}-${index}`;
+        let accountLabel = account.label || account.hash;
+        if (!accountLabel) accountLabel = '未命名账号';
+        const monogramText = String(account.platform || accountLabel || '?').slice(0, 1).toUpperCase();
+        const header = el('div', { className: 'account-header' }, {
+          children: [
+            el('span', {
+              className: 'account-monogram',
+              attrs: { 'aria-hidden': 'true' },
+              text: monogramText,
+            }),
+            el('div', { className: 'account-identity' }, {
+              children: [
+                el('h3', { className: 'account-title', text: accountLabel }),
+                el('p', { className: 'account-hash', text: account.hash, attrs: { title: account.hash } }),
+              ],
+            }),
+            account.model
+              ? el('span', { className: 'account-tag', text: account.model })
+              : null,
+          ],
+        });
+        const body = el('div', { className: 'field-grid' });
+
+        if (section === 'forward_ws') {
+          const portId = `${idPrefix}-port`;
+          const built = buildPortField(
+            section,
+            portId,
+            routeData.port,
+            '自动分配',
+            (port) => `监听地址：ws://localhost:${port}`,
+            '留空则在插件启动时自动分配可用端口。',
+          );
+          fields.port = built.input;
+          const field = makeField('监听端口', portId, built.input, built.hint);
+          field.classList.add('field-narrow');
+          body.append(field);
+        } else if (section === 'reverse_ws') {
+          const pathId = `${idPrefix}-path`;
+          const textarea = buildPathField(section, pathId, routeData.path);
+          fields.path = textarea;
+          const field = makeField('连接地址', pathId, textarea, '每行一个地址，支持 ws:// 与 wss://。');
+          field.classList.add('field-wide');
+          body.append(field);
+        } else if (section === 'forward_http') {
+          const portId = `${idPrefix}-port`;
+          const portBuilt = buildPortField(
+            section,
+            portId,
+            routeData.port,
+            '留空停用',
+            (port) => `监听地址：http://localhost:${port}/`,
+            '留空表示不启用该账号的正向 HTTP 服务。',
+          );
+          fields.port = portBuilt.input;
+          body.append(makeField('监听端口', portId, portBuilt.input, portBuilt.hint));
+          const tokenId = `${idPrefix}-token`;
+          const tokenBuilt = buildSecretControl(
+            section,
+            tokenId,
+            'access_token',
+            routeData.access_token,
+            '留空表示不启用鉴权',
+          );
+          fields.token = tokenBuilt.input;
+          body.append(
+            makeField(
+              '访问令牌（access_token）',
+              tokenId,
+              tokenBuilt.wrapper,
+              '启用后请求需携带 Bearer 令牌或 access_token 参数。',
+            ),
+          );
+        } else {
+          const pathId = `${idPrefix}-path`;
+          const textarea = buildPathField(section, pathId, routeData.path);
+          textarea.placeholder = 'http://127.0.0.1:8080/onebot/v11/http';
+          fields.path = textarea;
+          const pathField = makeField('上报地址', pathId, textarea, '每行一个地址，支持 http:// 与 https://。');
+          pathField.classList.add('field-wide');
+          body.append(pathField);
+          const secretId = `${idPrefix}-secret`;
+          const secretBuilt = buildSecretControl(
+            section,
+            secretId,
+            'secret',
+            routeData.secret,
+            '留空表示不签名',
+          );
+          fields.secret = secretBuilt.input;
+          body.append(
+            makeField('签名密钥（secret）', secretId, secretBuilt.wrapper, '设置后请求会携带 X-Signature。'),
+          );
+          const timeoutId = `${idPrefix}-timeout`;
+          const timeoutInput = el('input', {
+            className: 'field-control',
+            attrs: {
+              id: timeoutId,
+              type: 'number',
+              min: '0.1',
+              max: '3600',
+              step: '0.1',
+              inputmode: 'decimal',
+              placeholder: '默认 5 秒',
+              'data-section': section,
+              'data-field': 'timeout',
+            },
+          });
+          timeoutInput.value =
+            routeData.timeout === null || routeData.timeout === undefined
+              ? ''
+              : String(routeData.timeout);
+          fields.timeout = timeoutInput;
+          body.append(
+            makeField('请求超时（秒）', timeoutId, timeoutInput, '留空使用默认 5 秒。'),
+          );
+        }
+
+        return {
+          card: el('article', { className: 'account-card' }, { children: [header, body] }),
+          fields,
+        };
+      }
+
+      function renderMeta() {
+        const badge = document.getElementById('version-badge');
+        if (model && model.version) {
+          const version =
+            model.svn === null || model.svn === undefined
+              ? String(model.version)
+              : `${model.version}(${model.svn})`;
+          badge.textContent = `版本 ${version}`;
+          badge.hidden = false;
+        } else {
+          badge.hidden = true;
+          badge.textContent = '';
+        }
+      }
+
+      function renderAll() {
+        renderMeta();
+        const accounts = model && Array.isArray(model.accounts) ? model.accounts : [];
+        const routes = model && model.routes && typeof model.routes === 'object' ? model.routes : {};
+        for (const section of SECTION_NAMES) {
+          const container = document.getElementById(`cards-${section}`);
+          const refs = new Map();
+          fieldRefs.set(section, refs);
+          container.replaceChildren();
+          if (!accounts.length) {
+            container.append(
+              el('div', { className: 'empty-state' }, {
+                children: [
+                  el('p', { className: 'empty-title', text: '尚未发现可用账号' }),
+                  el('p', {
+                    className: 'empty-hint',
+                    text: '请先在 OlivOS 中添加并登录账号，然后重新加载配置。',
+                  }),
+                ],
+              }),
+            );
+            continue;
+          }
+          const sectionRoutes =
+            routes[section] && typeof routes[section] === 'object' ? routes[section] : {};
+          accounts.forEach((account, index) => {
+            const routeData =
+              sectionRoutes[account.hash] && typeof sectionRoutes[account.hash] === 'object'
+                ? sectionRoutes[account.hash]
+                : {};
+            const rendered = renderAccountCard(section, account, index, routeData);
+            refs.set(account.hash, rendered.fields);
+            container.append(rendered.card);
+          });
+        }
+        setActiveSection(activeSection);
+      }
+
+      function parseNullableNumber(value) {
+        const text = String(value).trim();
+        if (!text) return null;
+        return Number(text);
+      }
+
+      function readLines(value) {
+        return String(value)
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter((line) => line.length > 0);
+      }
+
+      function collectRoutes() {
+        const routes = { forward_ws: {}, reverse_ws: {}, forward_http: {}, reverse_http: {} };
+        for (const section of SECTION_NAMES) {
+          const refs = fieldRefs.get(section);
+          if (!refs) continue;
+          for (const hash of refs.keys()) {
+            const fields = refs.get(hash);
+            if (section === 'forward_ws') {
+              routes.forward_ws[hash] = { port: parseNullableNumber(fields.port.value) };
+            } else if (section === 'reverse_ws') {
+              routes.reverse_ws[hash] = { path: readLines(fields.path.value) };
+            } else if (section === 'forward_http') {
+              routes.forward_http[hash] = {
+                port: parseNullableNumber(fields.port.value),
+                access_token: fields.token.value,
+              };
+            } else {
+              routes.reverse_http[hash] = {
+                path: readLines(fields.path.value),
+                secret: fields.secret.value,
+                timeout: parseNullableNumber(fields.timeout.value),
+              };
+            }
+          }
+        }
+        return routes;
+      }
+
+      function findInvalidField() {
+        for (const node of document.querySelectorAll('.field-control')) {
+          if (!node.checkValidity()) return node;
+        }
+        return null;
+      }
+
+      async function load(force) {
+        if (loading || saving) return;
+        if (!force && dirty) {
+          const confirmed = window.confirm('当前有尚未保存的修改，确定要放弃修改并重新加载吗？');
+          if (!confirmed) return;
+        }
+        const hadModel = Boolean(model);
+        loading = true;
+        syncButtons();
+        showNotice('正在读取插件配置…', 'info');
+        try {
+          const result = await request(EVENTS.state, {}, 15000);
+          model = result;
+          dirty = false;
+          renderAll();
+          if (hadModel) showNotice('已读取最新配置。', 'success');
+          else showNotice('');
+        } catch (error) {
+          showNotice(error && error.message ? error.message : '加载配置失败，请稍后重试。', 'error');
+        } finally {
+          loading = false;
+          syncButtons();
+        }
+      }
+
+      async function save() {
+        if (loading || saving || !model) return;
+        const invalid = findInvalidField();
+        if (invalid) {
+          setActiveSection(invalid.dataset.section);
+          invalid.focus();
+          showNotice(
+            '请检查输入格式：端口为 1 至 65535 的整数，超时为 0.1 至 3600 的秒数。',
+            'error',
+          );
+          return;
+        }
+        const hasAccounts = Array.isArray(model.accounts) && model.accounts.length > 0;
+        if (!hasAccounts) {
+          showNotice('当前没有可用账号，无法保存配置。', 'error');
+          return;
+        }
+        saving = true;
+        syncButtons();
+        showNotice('正在保存配置…', 'info');
+        try {
+          const result = await request(EVENTS.save, { routes: collectRoutes() }, 30000);
+          model = result;
+          dirty = false;
+          renderAll();
+          const message =
+            typeof result.message === 'string' && result.message ? result.message : '配置已保存。';
+          showNotice(message, 'success');
+        } catch (error) {
+          showNotice(error && error.message ? error.message : '保存失败，请稍后重试。', 'error');
+        } finally {
+          saving = false;
+          syncButtons();
+        }
+      }
+
+      document.addEventListener('input', (event) => {
+        const target = event.target;
+        if (target && target.classList && target.classList.contains('field-control')) {
+          dirty = true;
+        }
+      });
+
+      for (const button of document.querySelectorAll('[data-tab]')) {
+        button.addEventListener('click', () => setActiveSection(button.dataset.tab));
+        button.addEventListener('keydown', (event) => {
+          const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+          if (!keys.includes(event.key)) return;
+          event.preventDefault();
+          const tabs = Array.from(document.querySelectorAll('[data-tab]'));
+          const index = tabs.indexOf(button);
+          let next = index;
+          if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+          else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+          else if (event.key === 'Home') next = 0;
+          else if (event.key === 'End') next = tabs.length - 1;
+          tabs[next].focus();
+          setActiveSection(tabs[next].dataset.tab);
+        });
+      }
+
+      document.getElementById('refresh-button').addEventListener('click', () => load(true));
+      document.getElementById('save-button').addEventListener('click', save);
+
+      setActiveSection(activeSection);
+      syncButtons();
+      load(false);
+    </script>
+  </body>
+</html>

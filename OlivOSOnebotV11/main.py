@@ -65,6 +65,13 @@ class Event(object):
         pass
 
     def menu(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        webui_context = getattr(plugin_event.data, 'webui', None)
+        if (
+            isinstance(webui_context, dict)
+            and getattr(plugin_event.data, 'namespace', None) == 'OlivOSOnebotV11'
+        ):
+            OlivOSOnebotV11.webuiAPI.handle(plugin_event, Proc)
+            return
         if (platform.system() == 'Windows'):
             if plugin_event.data.namespace == 'OlivOSOnebotV11':
                 if plugin_event.data.event == 'OlivOSOnebotV11_001':

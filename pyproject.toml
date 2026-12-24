@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "olivos-plugin-OlivOSOnebotV11"
-version = "0.10.1"
+version = "1.0.0"
 description = "基于 OlivOS 的 OneBot V11 协议端"
 readme = "README.md"
 requires-python = ">=3.7"

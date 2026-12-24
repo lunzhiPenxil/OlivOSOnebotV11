@@ -102,23 +102,7 @@
       .brand {
         display: flex;
         align-items: center;
-        gap: 12px;
         min-width: 0;
-      }
-      .brand-mark {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 38px;
-        height: 38px;
-        flex-shrink: 0;
-        border-radius: var(--radius-panel);
-        background: var(--accent);
-        color: var(--on-accent);
-        font-family: var(--font-mono);
-        font-size: 15px;
-        font-weight: 700;
-        letter-spacing: 0.02em;
       }
       .brand-copy {
         min-width: 0;
@@ -384,13 +368,73 @@
         border-color: var(--accent);
         box-shadow: 0 0 0 2px var(--focus-ring);
       }
-      .field-textarea {
-        min-height: 84px;
-        padding: 8px 10px;
+      .path-editor {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .path-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .path-list[hidden] {
+        display: none;
+      }
+      .path-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .path-row .path-input {
+        flex: 1;
+        min-width: 0;
         font-family: var(--font-mono);
         font-size: 12px;
-        line-height: 1.55;
-        resize: vertical;
+      }
+      .path-remove {
+        flex-shrink: 0;
+        min-height: 36px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-control);
+        background: var(--panel);
+        color: var(--muted);
+        font-size: 12px;
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+      }
+      .path-remove:hover {
+        border-color: var(--danger-border);
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+      .path-empty {
+        margin: 0;
+        padding: 8px 10px;
+        border: 1px dashed var(--line);
+        border-radius: var(--radius-control);
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .path-empty[hidden] {
+        display: none;
+      }
+      .path-add {
+        align-self: flex-start;
+        min-height: 34px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-control);
+        background: var(--panel);
+        color: var(--brand);
+        font-size: 13px;
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease;
+      }
+      .path-add:hover {
+        background: var(--hover);
+        border-color: var(--primary-border);
       }
       .field-hint {
         margin: 5px 0 0;
@@ -474,7 +518,6 @@
     <div class="page-shell">
       <header class="app-header">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">11</span>
           <div class="brand-copy">
             <h1>OlivOS Onebot V11 协议端</h1>
             <p class="brand-subtitle">管理每个账号的 OneBot V11 接入方式</p>
@@ -747,20 +790,100 @@
         return { input, hint };
       }
 
-      function buildPathField(section, id, value) {
-        const textarea = el('textarea', {
-          className: 'field-control field-textarea',
-          attrs: {
-            id,
-            rows: '3',
-            placeholder: 'ws://127.0.0.1:8080/onebot/v11/ws',
-            spellcheck: 'false',
-            'data-section': section,
-            'data-field': 'path',
-          },
+      function buildPathList(section, labelId, labelText, paths, placeholder) {
+        const list = el('div', { className: 'path-list', attrs: { role: 'list' } });
+        const empty = el('p', { className: 'path-empty', text: '尚未添加地址。' });
+        const addButton = el('button', {
+          className: 'path-add',
+          attrs: { type: 'button' },
+          text: '＋ 添加地址',
         });
-        textarea.value = Array.isArray(value) ? value.join('\n') : '';
-        return textarea;
+        const wrapper = el('div', {
+          className: 'path-editor',
+          attrs: { role: 'group', 'aria-labelledby': labelId },
+        }, { children: [list, empty, addButton] });
+        const rows = [];
+
+        function syncState() {
+          const count = rows.length;
+          list.hidden = count === 0;
+          empty.hidden = count > 0;
+          rows.forEach((entry, index) => {
+            entry.removeButton.setAttribute('aria-label', `删除第 ${index + 1} 个地址`);
+            entry.input.setAttribute('aria-label', `${labelText}第 ${index + 1} 项`);
+          });
+        }
+
+        function addRow(value) {
+          const input = el('input', {
+            className: 'field-control path-input',
+            attrs: {
+              type: 'text',
+              placeholder,
+              spellcheck: 'false',
+              autocomplete: 'off',
+              'data-section': section,
+              'data-field': 'path',
+              'aria-label': labelText,
+            },
+          });
+          input.value = value || '';
+          const removeButton = el('button', {
+            className: 'path-remove',
+            attrs: { type: 'button', title: '删除该地址' },
+            text: '删除',
+          });
+          const row = el('div', { className: 'path-row', attrs: { role: 'listitem' } }, {
+            children: [input, removeButton],
+          });
+          const entry = { row, input, removeButton };
+          removeButton.addEventListener('click', () => {
+            const index = rows.indexOf(entry);
+            if (index >= 0) rows.splice(index, 1);
+            row.remove();
+            syncState();
+            dirty = true;
+            const next = rows[Math.min(index, rows.length - 1)];
+            if (next) next.input.focus();
+            else addButton.focus();
+          });
+          rows.push(entry);
+          list.append(row);
+          syncState();
+          return entry;
+        }
+
+        addButton.addEventListener('click', () => {
+          dirty = true;
+          addRow('').input.focus();
+        });
+
+        (Array.isArray(paths) ? paths : []).forEach((item) => {
+          if (typeof item === 'string' && item.trim()) addRow(item);
+        });
+        syncState();
+
+        return {
+          wrapper,
+          getValues() {
+            return rows
+              .map((entry) => entry.input.value.trim())
+              .filter((value) => value.length > 0);
+          },
+        };
+      }
+
+      function makePathField(section, idPrefix, labelText, hintText, paths, placeholder) {
+        const labelId = `${idPrefix}-path-label`;
+        const pathList = buildPathList(section, labelId, labelText, paths, placeholder);
+        const field = el('div', { className: 'field field-wide' }, {
+          children: [
+            el('div', { className: 'field-label', attrs: { id: labelId }, text: labelText }),
+            pathList.wrapper,
+            el('p', { className: 'field-hint', text: hintText }),
+          ],
+        });
+        return { field, pathList };
       }
 
       function buildSecretControl(section, id, fieldName, value, placeholder) {
@@ -834,12 +957,16 @@
           field.classList.add('field-narrow');
           body.append(field);
         } else if (section === 'reverse_ws') {
-          const pathId = `${idPrefix}-path`;
-          const textarea = buildPathField(section, pathId, routeData.path);
-          fields.path = textarea;
-          const field = makeField('连接地址', pathId, textarea, '每行一个地址，支持 ws:// 与 wss://。');
-          field.classList.add('field-wide');
-          body.append(field);
+          const pathBuilt = makePathField(
+            section,
+            idPrefix,
+            '连接地址',
+            '支持 ws:// 与 wss://，点击「添加地址」逐条添加。',
+            routeData.path,
+            'ws://127.0.0.1:8080/onebot/v11/ws',
+          );
+          fields.path = pathBuilt.pathList;
+          body.append(pathBuilt.field);
         } else if (section === 'forward_http') {
           const portId = `${idPrefix}-port`;
           const portBuilt = buildPortField(
@@ -870,13 +997,16 @@
             ),
           );
         } else {
-          const pathId = `${idPrefix}-path`;
-          const textarea = buildPathField(section, pathId, routeData.path);
-          textarea.placeholder = 'http://127.0.0.1:8080/onebot/v11/http';
-          fields.path = textarea;
-          const pathField = makeField('上报地址', pathId, textarea, '每行一个地址，支持 http:// 与 https://。');
-          pathField.classList.add('field-wide');
-          body.append(pathField);
+          const pathBuilt = makePathField(
+            section,
+            idPrefix,
+            '上报地址',
+            '支持 http:// 与 https://，点击「添加地址」逐条添加。',
+            routeData.path,
+            'http://127.0.0.1:8080/onebot/v11/http',
+          );
+          fields.path = pathBuilt.pathList;
+          body.append(pathBuilt.field);
           const secretId = `${idPrefix}-secret`;
           const secretBuilt = buildSecretControl(
             section,
@@ -979,13 +1109,6 @@
         return Number(text);
       }
 
-      function readLines(value) {
-        return String(value)
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter((line) => line.length > 0);
-      }
-
       function collectRoutes() {
         const routes = { forward_ws: {}, reverse_ws: {}, forward_http: {}, reverse_http: {} };
         for (const section of SECTION_NAMES) {
@@ -996,7 +1119,7 @@
             if (section === 'forward_ws') {
               routes.forward_ws[hash] = { port: parseNullableNumber(fields.port.value) };
             } else if (section === 'reverse_ws') {
-              routes.reverse_ws[hash] = { path: readLines(fields.path.value) };
+              routes.reverse_ws[hash] = { path: fields.path.getValues() };
             } else if (section === 'forward_http') {
               routes.forward_http[hash] = {
                 port: parseNullableNumber(fields.port.value),
@@ -1004,7 +1127,7 @@
               };
             } else {
               routes.reverse_http[hash] = {
-                path: readLines(fields.path.value),
+                path: fields.path.getValues(),
                 secret: fields.secret.value,
                 timeout: parseNullableNumber(fields.timeout.value),
               };

@@ -16,19 +16,18 @@ Onebot V11 for OlivOS
 + 多账号，丰富的映射机制，以及完整的交叉支持，基于先进的`OlivOS`对于大量平台的适配使得本项目可以完美的支持多账号，多后端，多平台的组合。  
 
 ### 开始使用
-在不进行任何设置的前提下即可使用本插件，你可以通过插件菜单打开设置面板查看并修改端口，未设置时将在第一次启动时为每个账号生成一个可用端口。  
-![_static/C_01.png](_static/C_01.png)
+在不进行任何设置的前提下即可使用本插件，未设置时将在第一次启动时为每个账号生成一个可用端口；可以通过 WebUI 或配置文件查看并修改配置。
 
 ### WebUI 配置界面
 
 在支持插件页面的 OlivOS WebUI 中，侧栏「插件页面」的分组里会显示「OneBot V11 配置」入口。页面会列出当前已加载的账号，并集中维护四类配置：
 
-+ 正向 WS：每个账号的监听端口，留空时在插件启动时自动分配。
-+ 反向 WS：每个账号需要连接的 WebSocket 地址列表，每行一个。
-+ 正向 HTTP：每个账号的监听端口（留空表示停用）与 `access_token`。
-+ 反向 HTTP：每个账号的上报地址列表、`secret` 与 `timeout`。
++ 正向 WS：每个账号的监听地址（留空为 `0.0.0.0`）、监听端口（留空时在插件启动时自动分配）与 `access_token`。
++ 反向 WS：每个账号需要连接的 WebSocket 地址列表（逐条添加）、`access_token` 与重连间隔（秒）。
++ 正向 HTTP：每个账号的监听地址、监听端口（留空表示停用）与 `access_token`。
++ 反向 HTTP：每个账号的上报地址列表（逐条添加）、`secret` 与 `timeout`。
 
-修改后点击「保存并重载」，配置会写入 `plugin/data/OlivOSOnebotV11/config.json` 并触发插件重新加载。Windows 平台原有的插件菜单配置窗口仍然保留。
+修改后点击「保存并重载」，配置会写入 `plugin/data/OlivOSOnebotV11/config.json` 并触发插件重新加载。
 
 
 ### 进阶使用
@@ -49,7 +48,9 @@ Onebot V11 for OlivOS
     "route": [
         {
             "hash": "3cfede0d58a99a0fe71846310e9cac47",
-            "port": 44007
+            "host": "127.0.0.1",
+            "port": 44007,
+            "access_token": "token-ws"
         },
         {
             "hash": "48781dc6c1de335c504572b51420ea52",
@@ -69,7 +70,9 @@ Onebot V11 for OlivOS
             "hash": "48781dc6c1de335c504572b51420ea52",
             "path": [
                 "ws://127.0.0.1:8080/onebot/v11/ws"
-            ]
+            ],
+            "access_token": "token-rws",
+            "reconnect_interval": 3
         },
         {
             "hash": "dea0b0e07ef3728456d4520eedc62fe7",
@@ -79,6 +82,7 @@ Onebot V11 for OlivOS
     "http-route": [
         {
             "hash": "3cfede0d58a99a0fe71846310e9cac47",
+            "host": "127.0.0.1",
             "port": 5700,
             "access_token": "token-a"
         },
@@ -118,23 +122,34 @@ Onebot V11 for OlivOS
 [2022-03-23 23:07:12] - [INFO] - [OlivOSOnebotV11] - ('::ffff:X.X.X.X', YYYYY, 0, 0) - connected to [44008] for [telegram|456789123]
 ```
 
+正向 WS 可在 `route` 中按账号配置以下可选项：
+
++ `host`：监听地址，可填写 `127.0.0.1`、`0.0.0.0`、`::1` 等，省略时监听 `0.0.0.0`。
++ `port`：监听端口，省略或为 `null` 时在插件启动时自动分配可用端口。
++ `access_token`（兼容旧字段 `token`）：设置后客户端连接需携带 `Authorization: Bearer <token>` 或 `?access_token=<token>`，未提供返回 `401`，令牌错误返回 `403`；鉴权在 WebSocket 握手阶段完成。
+
+正向 WS 按 OneBot V11 规范提供 `/`（同时提供 API 与事件）、`/api`（仅 API 调用）、`/event`（仅事件推送）三个路径（允许末尾带 `/`），其他路径会被拒绝。`/event` 与 `/` 连接建立后会先收到 `meta_event_type=lifecycle, sub_type=connect` 的生命周期事件；心跳元事件包含 `status: {"online": true, "good": true}` 与 `interval`。
+
 此外，你还可以在`r-route`中设置反向WS服务，`OlivOSOnebotV11`将会主动连接至你设置的地址，如果连接成功，你将会看到如下日志内容
 
 ```powershell
 [2022-03-23 23:07:12] - [INFO] - [OlivOSOnebotV11] - ws://127.0.0.1:8080/onebot/v11/ws - connected for [48781dc6c1de335c504572b51420ea52]
 ```
 
+反向 WS 每个账号可以配置多个 `path` 地址。连接时请求头会包含 `X-Self-ID` 与 `X-Client-Role: Universal`；配置 `access_token`（兼容 `token`）时会同时携带 `Authorization: Bearer <token>`。`reconnect_interval` 控制断线重连间隔（秒，默认 `2`）。连接建立后插件会向对端发送生命周期 `connect` 事件。
+
 ### 正向HTTP
 
-在`http-route`中为账号设置端口即可开启正向HTTP API。每个账号使用独立端口，`port`为`null`时表示关闭该账号的HTTP服务。正向HTTP与正向WS使用两套独立端口，可以同时开启。
+在`http-route`中为账号设置端口即可开启正向HTTP API。每个账号使用独立端口，`port`为`null`时表示关闭该账号的HTTP服务。正向HTTP与正向WS使用两套独立端口，可以同时开启。`host`为可选监听地址，省略时监听`0.0.0.0`。
 
-也可以通过插件菜单中的“正向HTTP配置”窗口维护端口与`access_token`。
+也可以通过 WebUI 的「OneBot V11 配置」维护监听地址、端口与`access_token`。
 
 ```json
 {
     "http-route": [
         {
             "hash": "3cfede0d58a99a0fe71846310e9cac47",
+            "host": "127.0.0.1",
             "port": 5700,
             "access_token": "token-a"
         }
@@ -157,13 +172,13 @@ Authorization: Bearer token-a
 http://127.0.0.1:5700/get_login_info?access_token=token-a
 ```
 
-HTTP状态码含义如下：成功执行动作为`200`；请求体不是合法JSON或表单为`400`；缺少令牌为`401`；令牌错误为`403`；动作不存在为`404`；`POST`的`Content-Type`不受支持为`406`；内部异常为`500`。失败响应仍返回OneBot风格的`status`、`retcode`和`data`字段。
+HTTP状态码含义如下：成功执行动作为`200`；请求体不是合法JSON或表单为`400`；缺少令牌为`401`；令牌错误为`403`；动作不存在为`404`；`POST`的`Content-Type`不受支持为`406`；内部异常为`500`。动作执行失败仍返回`200`，响应中`status`为`failed`并带有OneBot风格`retcode`（如参数缺失为`1400`、执行失败为`1500`）与`data`字段（无数据时为`null`）。
 
 ### 反向HTTP
 
 在`r-http-route`中为账号设置上报地址后，插件会以HTTP POST主动推送OneBot事件。一个账号可以配置多个地址；`secret`用于计算`X-Signature`，`timeout`为单次请求超时秒数。响应体可以是JSON对象，用于执行快速操作。
 
-也可以通过“反向HTTP配置”窗口维护上报地址、`secret`与`timeout`。
+也可以通过 WebUI 的「OneBot V11 配置」维护上报地址、`secret`与`timeout`。
 
 ```json
 {
@@ -194,13 +209,24 @@ HTTP状态码含义如下：成功执行动作为`200`；请求体不是合法JS
 }
 ```
 
-其中`reply`支持CQ字符串或消息段数组，`auto_escape`表示将回复作为纯文本发送，`at_sender`表示在回复前@发送者；`delete`、`kick`、`ban`仅对消息事件有效，`ban_duration`单位为秒。正向WS、反向WS、正向HTTP和反向HTTP互不排斥，可以按账号同时启用。
+其中`reply`支持CQ字符串或消息段数组，`auto_escape`表示将回复作为纯文本发送，`at_sender`表示在回复前@发送者；`delete`、`kick`、`ban`仅对消息事件有效，`ban_duration`单位为秒。请求事件（加好友、加群、邀请入群）的快速操作支持`approve`与`remark`（好友请求）或`reason`（群请求/邀请）。正向WS、反向WS、正向HTTP和反向HTTP互不排斥，可以按账号同时启用。
+
+### 事件与动作
+
+事件上报支持以下类型：
+
++ 消息事件：私聊消息、群消息；
++ 通知事件：群文件上传、群管理员变动、群成员增加/减少、群禁言/解除禁言、好友添加、群消息撤回、好友消息撤回、戳一戳、群红包运气王、群成员荣誉变更；
++ 请求事件：加好友请求、加群请求、邀请入群；
++ 元事件：生命周期与心跳。
+
+WS/HTTP 调用支持常见 OneBot V11 动作（发送私聊/群/通用消息、撤回消息、获取消息与登录信息、好友/群/成员查询、点赞、群管理、请求处理、运行状态与版本信息等）。`send_private_msg`、`send_group_msg`、`send_msg`支持`auto_escape`；WS 与 HTTP 响应统一包含`status`、`retcode`、`data`（无数据时为`null`）以及请求中携带的`echo`；未知动作返回`retcode=1404`，参数缺失或类型错误返回`retcode=1400`，执行失败返回`retcode=1500`。
 
 ### 安全提示
 
-正向HTTP与正向WS默认监听`0.0.0.0`。如果将端口暴露到本机之外，请务必设置`access_token`；反向HTTP设置了`secret`时，接收端应校验`X-Signature`，避免伪造事件。正向HTTP配置页可维护端口与`access_token`，反向HTTP配置页可维护上报地址、`secret`与`timeout`，也可以直接编辑配置文件。
+正向HTTP与正向WS默认监听`0.0.0.0`，但都可以在 WebUI 或配置文件中通过`host`改为`127.0.0.1`等地址。如果将端口暴露到本机之外，请务必设置`access_token`；反向HTTP设置了`secret`时，接收端应校验`X-Signature`，避免伪造事件；反向WS配置`access_token`时插件会在握手请求中携带`Authorization: Bearer`。WebUI 可维护上述所有地址、端口、令牌、密钥与超时配置，也可以直接编辑配置文件。
 
-访问令牌和密钥留空表示不启用对应校验，反向HTTP的`timeout`留空时使用默认5秒。
+访问令牌和密钥留空表示不启用对应校验，反向HTTP的`timeout`留空时使用默认5秒，反向WS的`reconnect_interval`留空时使用默认2秒。
 
 ### 需要注意
 

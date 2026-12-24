@@ -228,3 +228,28 @@ def test_http_post_auth_error_drains_body_for_keep_alive(monkeypatch):
             assert payload['status'] == 'ok'
         finally:
             connection.close()
+
+
+def test_http_missing_param_returns_failed_response(monkeypatch):
+    with _running_server(monkeypatch) as port:
+        status, payload = _request(port, '/send_like?echo=request-6')
+
+    assert status == 200
+    assert payload == {
+        'echo': 'request-6',
+        'status': 'failed',
+        'retcode': 1400,
+        'data': None,
+    }
+
+
+def test_http_auth_accepts_case_insensitive_bearer(monkeypatch):
+    with _running_server(monkeypatch, access_token='token-a') as port:
+        status, payload = _request(
+            port,
+            '/get_login_info',
+            headers={'Authorization': 'bearer   token-a'},
+        )
+
+    assert status == 200
+    assert payload['status'] == 'ok'

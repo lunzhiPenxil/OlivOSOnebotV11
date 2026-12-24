@@ -8,8 +8,6 @@
 @Desc      :   None
 '''
 
-import platform
-
 import OlivOS
 import OlivOSOnebotV11
 
@@ -64,6 +62,48 @@ class Event(object):
         rxEvent.doRouter()
         pass
 
+    def group_file_upload(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('group_file_upload', plugin_event, Proc).doRouter()
+
+    def group_admin(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('group_admin', plugin_event, Proc).doRouter()
+
+    def group_member_decrease(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('group_member_decrease', plugin_event, Proc).doRouter()
+
+    def group_member_increase(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('group_member_increase', plugin_event, Proc).doRouter()
+
+    def group_ban(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('group_ban', plugin_event, Proc).doRouter()
+
+    def friend_add(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('friend_add', plugin_event, Proc).doRouter()
+
+    def group_message_recall(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('group_message_recall', plugin_event, Proc).doRouter()
+
+    def private_message_recall(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('private_message_recall', plugin_event, Proc).doRouter()
+
+    def poke(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('poke', plugin_event, Proc).doRouter()
+
+    def group_lucky_king(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('group_lucky_king', plugin_event, Proc).doRouter()
+
+    def group_honor(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('group_honor', plugin_event, Proc).doRouter()
+
+    def friend_add_request(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('friend_add_request', plugin_event, Proc).doRouter()
+
+    def group_add_request(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('group_add_request', plugin_event, Proc).doRouter()
+
+    def group_invite_request(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
+        OlivOSOnebotV11.eventRouter.rxEvent('group_invite_request', plugin_event, Proc).doRouter()
+
     def menu(plugin_event: OlivOS.API.Event, Proc: OlivOS.pluginAPI.shallow):
         webui_context = getattr(plugin_event.data, 'webui', None)
         if (
@@ -71,34 +111,3 @@ class Event(object):
             and getattr(plugin_event.data, 'namespace', None) == 'OlivOSOnebotV11'
         ):
             OlivOSOnebotV11.webuiAPI.handle(plugin_event, Proc)
-            return
-        if (platform.system() == 'Windows'):
-            if plugin_event.data.namespace == 'OlivOSOnebotV11':
-                if plugin_event.data.event == 'OlivOSOnebotV11_001':
-                    if True or not OlivOSOnebotV11.GUI.flag_open:
-                        OlivOSOnebotV11.GUI.flag_open = True
-                        OlivOSOnebotV11.GUI.ConfigUI(
-                            Model_name='shallow_menu_plugin_manage',
-                            logger_proc=Proc.Proc_info.logger_proc.log
-                        ).start()
-                if plugin_event.data.event == 'OlivOSOnebotV11_002':
-                    if True or not OlivOSOnebotV11.GUI.flag_open:
-                        OlivOSOnebotV11.GUI.flag_open = True
-                        OlivOSOnebotV11.GUI.ConfigRUI(
-                            Model_name='shallow_menu_plugin_manage',
-                            logger_proc=Proc.Proc_info.logger_proc.log
-                        ).start()
-                if plugin_event.data.event == 'OlivOSOnebotV11_003':
-                    if True or not OlivOSOnebotV11.GUI.flag_open:
-                        OlivOSOnebotV11.GUI.flag_open = True
-                        OlivOSOnebotV11.GUI.ConfigHTTPUI(
-                            Model_name='shallow_menu_plugin_manage',
-                            logger_proc=Proc.Proc_info.logger_proc.log
-                        ).start()
-                if plugin_event.data.event == 'OlivOSOnebotV11_004':
-                    if True or not OlivOSOnebotV11.GUI.flag_open:
-                        OlivOSOnebotV11.GUI.flag_open = True
-                        OlivOSOnebotV11.GUI.ConfigRHTTPUI(
-                            Model_name='shallow_menu_plugin_manage',
-                            logger_proc=Proc.Proc_info.logger_proc.log
-                        ).start()

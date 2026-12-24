@@ -8,6 +8,7 @@
 @Desc      :   OlivOS WebUI 插件页面的事件后端
 '''
 
+import ipaddress
 import json
 import math
 import os
@@ -128,6 +129,28 @@ def _timeout_value(value):
     return None
 
 
+def _interval_value(value):
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+    else:
+        return None
+    if not math.isfinite(number) or number <= 0:
+        return None
+    if number.is_integer():
+        return int(number)
+    return number
+
+
 def _path_list(value):
     if not isinstance(value, list):
         return []
@@ -165,24 +188,47 @@ def build_state():
 
         ws_entry = _route_entry(main.confDict, bot_hash)
         if ws_entry is None:
+            ws_host = ''
             ws_port = FORWARD_WS_DEFAULT_PORT
+            ws_token = ''
         else:
+            ws_host = ws_entry.get('host')
+            ws_host = ws_host if isinstance(ws_host, str) else ''
             ws_port = _port_value(ws_entry.get('port'))
-        routes['forward_ws'][bot_hash] = {'port': ws_port}
+            ws_token = _token_value(ws_entry)
+        routes['forward_ws'][bot_hash] = {
+            'host': ws_host,
+            'port': ws_port,
+            'access_token': ws_token,
+        }
 
         rws_entry = _route_entry(main.r_confDict, bot_hash)
+        if rws_entry is None:
+            rws_path = []
+            rws_token = ''
+            rws_interval = None
+        else:
+            rws_path = _path_list(rws_entry.get('path'))
+            rws_token = _token_value(rws_entry)
+            rws_interval = _interval_value(rws_entry.get('reconnect_interval'))
         routes['reverse_ws'][bot_hash] = {
-            'path': _path_list(rws_entry.get('path')) if rws_entry is not None else [],
+            'path': rws_path,
+            'access_token': rws_token,
+            'reconnect_interval': rws_interval,
         }
 
         http_entry = _route_entry(main.httpConfDict, bot_hash)
         if http_entry is None:
+            http_host = ''
             http_port = None
             http_token = ''
         else:
+            http_host = http_entry.get('host')
+            http_host = http_host if isinstance(http_host, str) else ''
             http_port = _port_value(http_entry.get('port'))
             http_token = _token_value(http_entry)
         routes['forward_http'][bot_hash] = {
+            'host': http_host,
             'port': http_port,
             'access_token': http_token,
         }
@@ -233,6 +279,42 @@ def _parse_port(value, label, field_name):
     if port < 1 or port > 65535:
         raise _error(label, '%s 必须在 1 至 65535 之间' % field_name)
     return port
+
+
+def _parse_host(value, label, field_name):
+    if value is None:
+        return ''
+    if not isinstance(value, str):
+        raise _error(label, '%s 必须是有效的监听地址' % field_name)
+    host = value.strip()
+    if not host:
+        return ''
+    if len(host) > 255:
+        raise _error(label, '%s 过长' % field_name)
+    if any(ord(char) < 32 or ord(char) == 127 or char.isspace() for char in host):
+        raise _error(label, '%s 不能包含空白或控制字符' % field_name)
+    if any(token in host for token in ('://', '/', '\\', '@', '?', '#')):
+        raise _error(label, '%s 必须是 IP 地址或主机名' % field_name)
+    candidate = host
+    if candidate.startswith('[') and candidate.endswith(']'):
+        candidate = candidate[1:-1]
+    try:
+        ipaddress.ip_address(candidate)
+        return candidate
+    except ValueError:
+        pass
+    if re.match(r'^[0-9.]+$', host):
+        raise _error(label, '%s 必须是 IP 地址或主机名' % field_name)
+    if host.lower() == 'localhost':
+        return host
+    hostname_pattern = (
+        r'^(?=.{1,253}$)'
+        r'(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)'
+        r'(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$'
+    )
+    if re.match(hostname_pattern, host):
+        return host
+    raise _error(label, '%s 必须是 IP 地址或主机名' % field_name)
 
 
 def _parse_paths(value, schemes, label, field_name):
@@ -387,18 +469,54 @@ def save_state(payload, Proc=None):
     for bot_hash, entry in _section_entries(routes, 'forward_ws', bot_info_dict):
         label = _account_label(bot_hash)
         target = new_ws[bot_hash]
+        if 'host' in entry:
+            host = _parse_host(entry.get('host'), label, '正向 WS 监听地址')
+            if host:
+                target['host'] = host
+            else:
+                target.pop('host', None)
         if 'port' in entry:
             target['port'] = _parse_port(entry.get('port'), label, '正向 WS 端口')
+        if 'access_token' in entry:
+            token = _parse_secret(entry.get('access_token'), label, '正向 WS 访问令牌')
+        else:
+            token = _token_value(target)
+        target.pop('token', None)
+        if token:
+            target['access_token'] = token
+        else:
+            target.pop('access_token', None)
 
     for bot_hash, entry in _section_entries(routes, 'reverse_ws', bot_info_dict):
         label = _account_label(bot_hash)
         target = new_rws[bot_hash]
         if 'path' in entry:
             target['path'] = _parse_paths(entry.get('path'), ('ws', 'wss'), label, '反向 WS 地址')
+        if 'access_token' in entry:
+            token = _parse_secret(entry.get('access_token'), label, '反向 WS 访问令牌')
+        else:
+            token = _token_value(target)
+        target.pop('token', None)
+        if token:
+            target['access_token'] = token
+        else:
+            target.pop('access_token', None)
+        if 'reconnect_interval' in entry:
+            interval = _parse_timeout(entry.get('reconnect_interval'), label, '重连间隔')
+            if interval is None:
+                target.pop('reconnect_interval', None)
+            else:
+                target['reconnect_interval'] = interval
 
     for bot_hash, entry in _section_entries(routes, 'forward_http', bot_info_dict):
         label = _account_label(bot_hash)
         target = new_http[bot_hash]
+        if 'host' in entry:
+            host = _parse_host(entry.get('host'), label, '正向 HTTP 监听地址')
+            if host:
+                target['host'] = host
+            else:
+                target.pop('host', None)
         if 'port' in entry:
             target['port'] = _parse_port(entry.get('port'), label, '正向 HTTP 端口')
         if 'access_token' in entry:

@@ -49,10 +49,14 @@ def initBotInfo(bot_info: dict, default_port=55009):
         for route_this in conf_obj['route']:
             if 'port' in route_this \
                     and 'hash' in route_this:
-                res_1[route_this['hash']] = {
+                route_entry = {
                     'hash': route_this['hash'],
                     'port': route_this['port']
                 }
+                for key in ('host', 'access_token', 'token'):
+                    if key in route_this:
+                        route_entry[key] = route_this[key]
+                res_1[route_this['hash']] = route_entry
     except Exception:
         res_1 = None
     if res_1 is None:
@@ -76,10 +80,14 @@ def initBotInfo(bot_info: dict, default_port=55009):
         for route_this in conf_obj['r-route']:
             if 'path' in route_this \
                     and 'hash' in route_this:
-                res_2[route_this['hash']] = {
+                route_entry = {
                     'hash': route_this['hash'],
                     'path': route_this['path']
                 }
+                for key in ('access_token', 'token', 'reconnect_interval'):
+                    if key in route_this:
+                        route_entry[key] = route_this[key]
+                res_2[route_this['hash']] = route_entry
     except Exception:
         res_2 = None
     if res_2 is None:
@@ -133,10 +141,9 @@ def initHttpBotInfo(bot_info):
                     'hash': route_this['hash'],
                     'port': route_this.get('port', None)
                 }
-                if 'access_token' in route_this:
-                    res_this['access_token'] = route_this['access_token']
-                if 'token' in route_this:
-                    res_this['token'] = route_this['token']
+                for key in ('host', 'access_token', 'token'):
+                    if key in route_this:
+                        res_this[key] = route_this[key]
                 res_1[route_this['hash']] = res_this
     except Exception:
         res_1 = {}
@@ -216,7 +223,7 @@ def saveBotInfo(data, r_data, http_data=None, r_http_data=None):
             for route_this in http_data:
                 conf_this = http_data[route_this]
                 res_this = {}
-                for key in ('hash', 'port', 'access_token', 'token'):
+                for key in ('hash', 'port', 'host', 'access_token', 'token'):
                     if key in conf_this:
                         res_this[key] = conf_this[key]
                 res['http-route'].append(res_this)
@@ -244,25 +251,94 @@ def saveBotInfo(data, r_data, http_data=None, r_http_data=None):
         pass
 
 
+HEARTBEAT_INTERVAL_MS = 5000
+
+
+def as_bool(value):
+    if isinstance(value, str):
+        return value.strip().lower() in ('1', 'true', 'yes', 'on')
+    return bool(value)
+
+
+def is_known_bot(bot_hash):
+    main = OlivOSOnebotV11.main
+    return (
+        bot_hash in main.botInfoDict
+        or bot_hash in main.confDict
+        or bot_hash in main.r_confDict
+        or bot_hash in main.httpConfDict
+        or bot_hash in main.r_httpConfDict
+    )
+
+
+def mapped_self_id(bot_hash, plugin_event=None):
+    raw_id = None
+    if plugin_event is not None:
+        base_info = getattr(plugin_event, 'base_info', None)
+        if isinstance(base_info, dict):
+            raw_id = base_info.get('self_id')
+        if raw_id is None:
+            raw_id = getattr(getattr(plugin_event, 'bot_info', None), 'id', None)
+    else:
+        bot_info = OlivOSOnebotV11.main.botInfoDict.get(bot_hash)
+        raw_id = getattr(bot_info, 'id', None)
+    return setMappingIdDict(bot_hash, backport_int(raw_id))
+
+
+def build_event_base(bot_hash, plugin_event, post_type):
+    base_info = getattr(plugin_event, 'base_info', None)
+    if not isinstance(base_info, dict):
+        base_info = {}
+    event_time = base_info.get('time')
+    if event_time is None:
+        event_time = backport_int(time.time())
+    return {
+        'time': event_time,
+        'self_id': mapped_self_id(bot_hash, plugin_event),
+        'post_type': post_type,
+    }
+
+
+def build_lifecycle_event(bot_hash, sub_type='connect'):
+    return {
+        'time': backport_int(time.time()),
+        'self_id': mapped_self_id(bot_hash),
+        'post_type': 'meta_event',
+        'meta_event_type': 'lifecycle',
+        'sub_type': sub_type,
+    }
+
+
 def fakeHeartbeatGen():
     while True:
-        for botHash in OlivOSOnebotV11.main.confDict:
-            if botHash in OlivOSOnebotV11.main.ProcObj.Proc_data['bot_info_dict']:
-                if botHash in OlivOSOnebotV11.main.ProcObj.Proc_data['bot_info_dict']:
+        try:
+            ProcObj = OlivOSOnebotV11.main.ProcObj
+            if ProcObj is not None:
+                for botHash, bot_info in list(OlivOSOnebotV11.main.botInfoDict.items()):
                     fake_plugin_event = OlivOS.API.Event(
                         OlivOS.contentAPI.fake_sdk_event(
-                            bot_info=OlivOSOnebotV11.main.ProcObj.Proc_data['bot_info_dict'][botHash],
+                            bot_info=bot_info,
                             fakename=OlivOSOnebotV11.main.pluginName
                         ),
-                        OlivOSOnebotV11.main.ProcObj.log
+                        ProcObj.log
                     )
-                rxEvent = OlivOSOnebotV11.eventRouter.rxEvent(
-                    'heartbeat',
-                    fake_plugin_event,
-                    OlivOSOnebotV11.main.ProcObj
+                    rxEvent = OlivOSOnebotV11.eventRouter.rxEvent(
+                        'heartbeat',
+                        fake_plugin_event,
+                        ProcObj
+                    )
+                    rxEvent.doRouter()
+        except Exception as e:
+            ProcObj = OlivOSOnebotV11.main.ProcObj
+            if ProcObj is not None:
+                skip_result = '%s\n%s' % (
+                    str(e),
+                    traceback.format_exc()
                 )
-                rxEvent.doRouter()
-        time.sleep(5)
+                ProcObj.log(3, skip_result, [
+                    ('OlivOSOnebotV11', 'default')
+                ])
+        time.sleep(HEARTBEAT_INTERVAL_MS / 1000.0)
 
 
 class rxEvent(object):
@@ -274,13 +350,25 @@ class rxEvent(object):
         self.rvMsg = None
 
     def doRouter(self):
+        bot_hash = getattr(getattr(self.plugin_event, 'bot_info', None), 'hash', None)
         try:
-            if self.plugin_event.bot_info.hash in OlivOSOnebotV11.main.confDict:
-                if hasattr(eventRouter, self.funcType):
-                    getattr(eventRouter, self.funcType)(self, msgType='msg')
+            if is_known_bot(bot_hash) and hasattr(eventRouter, self.funcType):
+                getattr(eventRouter, self.funcType)(self, msgType='msg')
             if self.rvData is not None:
-                tmp_rvMsg = self.rvData
-                self.rvMsg = json.dumps(tmp_rvMsg)
+                self.rvMsg = json.dumps(self.rvData)
+        except Exception as e:
+            skip_result = '%s\n%s' % (
+                str(e),
+                traceback.format_exc()
+            )
+            self.Proc.log(3, skip_result, [
+                ('OlivOSOnebotV11', 'default')
+            ])
+        if self.rvMsg is None:
+            return
+        try:
+            if bot_hash in OlivOSOnebotV11.main.r_httpConfDict:
+                OlivOSOnebotV11.httpPost.send(bot_hash, self.rvMsg, self.plugin_event)
         except Exception as e:
             skip_result = '%s\n%s' % (
                 str(e),
@@ -290,25 +378,11 @@ class rxEvent(object):
                 ('OlivOSOnebotV11', 'default')
             ])
         try:
-            if self.rvMsg is not None:
-                bot_hash = self.plugin_event.bot_info.hash
-                if bot_hash in OlivOSOnebotV11.main.r_httpConfDict:
-                    OlivOSOnebotV11.httpPost.send(bot_hash, self.rvMsg, self.plugin_event)
-        except Exception as e:
-            skip_result = '%s\n%s' % (
-                str(e),
-                traceback.format_exc()
-            )
-            self.Proc.log(3, skip_result, [
-                ('OlivOSOnebotV11', 'default')
-            ])
-        try:
-            if self.rvMsg is not None:
-                bot_hash = self.plugin_event.bot_info.hash
-                client_map = OlivOSOnebotV11.websocketServer.clientMapDict
-                client_dict = OlivOSOnebotV11.websocketServer.clientDict
-                if bot_hash in client_map and client_map[bot_hash] in client_dict:
-                    for client in client_dict[client_map[bot_hash]]:
+            client_map = OlivOSOnebotV11.websocketServer.clientMapDict
+            client_dict = OlivOSOnebotV11.websocketServer.clientDict
+            if bot_hash in client_map and client_map[bot_hash] in client_dict:
+                for client in client_dict[client_map[bot_hash]]:
+                    if getattr(client.get('obj'), 'accept_events', True):
                         client['obj'].sendMessage(self.rvMsg)
         except Exception as e:
             skip_result = '%s\n%s' % (
@@ -318,27 +392,10 @@ class rxEvent(object):
             self.Proc.log(3, skip_result, [
                 ('OlivOSOnebotV11', 'default')
             ])
-
         try:
-            if self.plugin_event.bot_info.hash in OlivOSOnebotV11.main.confDict:
-                if hasattr(eventRouter, self.funcType):
-                    getattr(eventRouter, self.funcType)(self, msgType='msg')
-            if self.rvData is not None:
-                tmp_rvMsg = self.rvData
-                self.rvMsg = json.dumps(tmp_rvMsg)
-        except Exception as e:
-            skip_result = '%s\n%s' % (
-                str(e),
-                traceback.format_exc()
-            )
-            self.Proc.log(3, skip_result, [
-                ('OlivOSOnebotV11', 'default')
-            ])
-        try:
-            if self.rvMsg is not None:
-                if self.plugin_event.bot_info.hash in OlivOSOnebotV11.websocketLink.clientDict:
-                    for client in OlivOSOnebotV11.websocketLink.clientDict[self.plugin_event.bot_info.hash]:
-                        client.send(self.rvMsg)
+            if bot_hash in OlivOSOnebotV11.websocketLink.clientDict:
+                for client in OlivOSOnebotV11.websocketLink.clientDict[bot_hash]:
+                    client.send(self.rvMsg)
         except Exception as e:
             skip_result = '%s\n%s' % (
                 str(e),
@@ -394,6 +451,16 @@ def paraRvMapper(paraList):
     return res
 
 
+def build_send_message(params):
+    message = params['message']
+    if as_bool(params.get('auto_escape', False)) and isinstance(message, str):
+        return OlivOS.messageAPI.Message_templet(
+            'olivos_para',
+            [OlivOS.messageAPI.PARA.text(text=message)]
+        )
+    return paraRvMapper(message)
+
+
 def updateHostIdDict(botHash, hostId, groupId):
     if hostId is not None:
         if botHash not in OlivOSOnebotV11.main.hostIdDict:
@@ -446,44 +513,51 @@ def getEventRegDict(botHash: str, key: str):
 class eventRouter(object):
     def heartbeat(eventObj: rxEvent, **kwargs):
         botHash = eventObj.plugin_event.bot_info.hash
-        eventObj.rvData = {}
-        eventObj.rvData['post_type'] = 'meta_event'
-        eventObj.rvData['meta_event_type'] = 'heartbeat'
-        eventObj.rvData['time'] = backport_int(time.time())
-        eventObj.rvData['self_id'] = setMappingIdDict(botHash, backport_int(eventObj.plugin_event.base_info['self_id']))
-        eventObj.rvData['status'] = {}
-        eventObj.rvData['status']['enable'] = True
-        eventObj.rvData['status']['interval'] = 5000
-        eventObj.rvData['interval'] = 5000
+        eventObj.rvData = {
+            'time': backport_int(time.time()),
+            'self_id': mapped_self_id(botHash, eventObj.plugin_event),
+            'post_type': 'meta_event',
+            'meta_event_type': 'heartbeat',
+            'status': {
+                'online': True,
+                'good': True,
+            },
+            'interval': HEARTBEAT_INTERVAL_MS,
+        }
 
     def group_message(eventObj: rxEvent, **kwargs):
         botHash = eventObj.plugin_event.bot_info.hash
-        eventObj.rvData = {}
-        eventObj.rvData['time'] = eventObj.plugin_event.base_info['time']
-        eventObj.rvData['self_id'] = setMappingIdDict(botHash, backport_int(eventObj.plugin_event.base_info['self_id']))
-        eventObj.rvData['post_type'] = 'message'
+        eventData = eventObj.plugin_event.data
+        message_paras = eventData.message.data
+        sender_data = getattr(eventData, 'sender', None)
+        if not isinstance(sender_data, dict):
+            sender_data = {}
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'message')
         eventObj.rvData['message_type'] = 'group'
-        eventObj.rvData['sub_type'] = 'normal'
-        eventObj.rvData['message_id'] = setMappingIdDict(botHash, backport_int(eventObj.plugin_event.data.message_id))
-        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventObj.plugin_event.data.user_id))
-        eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventObj.plugin_event.data.group_id))
+        eventObj.rvData['sub_type'] = getattr(eventData, 'sub_type', None) or 'normal'
+        eventObj.rvData['message_id'] = setMappingIdDict(botHash, backport_int(eventData.message_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+        eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
         eventObj.rvData['message'] = paraMapper(
-            eventObj.plugin_event.data.message.data, msgType=kwargs.get('msgType', 'para'))
-        eventObj.rvData['raw_message'] = eventObj.rvData['message']
+            message_paras, msgType=kwargs.get('msgType', 'para'))
+        eventObj.rvData['raw_message'] = paraMapper(message_paras, msgType='msg')
         eventObj.rvData['anonymous'] = None
-        eventObj.rvData['font'] = 1
-        eventObj.rvData['sender'] = {}
-        eventObj.rvData['sender']['user_id'] = eventObj.rvData['user_id']
-        eventObj.rvData['sender']['nickname'] = eventObj.plugin_event.data.sender['name']
-        eventObj.rvData['sender']['role'] = 'owner'
-        if 'role' in eventObj.plugin_event.data.sender:
-            eventObj.rvData['sender']['role'] = eventObj.plugin_event.data.sender['role']
-        eventObj.rvData['sender']['sex'] = 'unknown'
-        eventObj.rvData['sender']['age'] = 0
+        eventObj.rvData['font'] = backport_int(getattr(eventData, 'font', None) or 1)
+        sender = {
+            'user_id': eventObj.rvData['user_id'],
+            'nickname': str(sender_data.get('name', sender_data.get('nickname', ''))),
+            'role': sender_data.get('role', 'member'),
+            'sex': sender_data.get('sex', 'unknown'),
+            'age': backport_int(sender_data.get('age', 0)),
+        }
+        for key in ('card', 'area', 'level', 'title'):
+            if key in sender_data and sender_data[key] is not None:
+                sender[key] = sender_data[key]
+        eventObj.rvData['sender'] = sender
         updateHostIdDict(
             botHash=botHash,
-            hostId=str(eventObj.plugin_event.data.host_id),
-            groupId=str(eventObj.plugin_event.data.group_id)
+            hostId=str(getattr(eventData, 'host_id', None)),
+            groupId=str(eventData.group_id)
         )
         updateEventRegDict(
             botHash=botHash,
@@ -493,26 +567,195 @@ class eventRouter(object):
 
     def private_message(eventObj: rxEvent, **kwargs):
         botHash = eventObj.plugin_event.bot_info.hash
-        eventObj.rvData = {}
-        eventObj.rvData['time'] = eventObj.plugin_event.base_info['time']
-        eventObj.rvData['self_id'] = setMappingIdDict(botHash, backport_int(eventObj.plugin_event.base_info['self_id']))
-        eventObj.rvData['post_type'] = 'message'
+        eventData = eventObj.plugin_event.data
+        message_paras = eventData.message.data
+        sender_data = getattr(eventData, 'sender', None)
+        if not isinstance(sender_data, dict):
+            sender_data = {}
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'message')
         eventObj.rvData['message_type'] = 'private'
-        eventObj.rvData['sub_type'] = eventObj.plugin_event.data.sub_type
-        eventObj.rvData['message_id'] = setMappingIdDict(botHash, backport_int(eventObj.plugin_event.data.message_id))
-        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventObj.plugin_event.data.user_id))
+        eventObj.rvData['sub_type'] = getattr(eventData, 'sub_type', None) or 'friend'
+        eventObj.rvData['message_id'] = setMappingIdDict(botHash, backport_int(eventData.message_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
         eventObj.rvData['message'] = paraMapper(
-            eventObj.plugin_event.data.message.data, msgType=kwargs.get('msgType', 'para'))
-        eventObj.rvData['raw_message'] = eventObj.rvData['message']
-        eventObj.rvData['font'] = 1
-        eventObj.rvData['sender'] = {}
-        eventObj.rvData['sender']['user_id'] = eventObj.rvData['user_id']
-        eventObj.rvData['sender']['nickname'] = eventObj.plugin_event.data.sender['name']
+            message_paras, msgType=kwargs.get('msgType', 'para'))
+        eventObj.rvData['raw_message'] = paraMapper(message_paras, msgType='msg')
+        eventObj.rvData['font'] = backport_int(getattr(eventData, 'font', None) or 1)
+        eventObj.rvData['sender'] = {
+            'user_id': eventObj.rvData['user_id'],
+            'nickname': str(sender_data.get('name', sender_data.get('nickname', ''))),
+            'sex': sender_data.get('sex', 'unknown'),
+            'age': backport_int(sender_data.get('age', 0)),
+        }
         updateEventRegDict(
             botHash=botHash,
             key=f'private_message/{eventObj.rvData["user_id"]}',
             event=eventObj.plugin_event
         )
+
+    def group_file_upload(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'group_upload'
+        eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+        file_data = getattr(eventData, 'file', None)
+        if not isinstance(file_data, dict):
+            file_data = {}
+        eventObj.rvData['file'] = {
+            'id': str(file_data.get('id', '')),
+            'name': str(file_data.get('name', '')),
+            'size': backport_int(file_data.get('size', 0)),
+            'busid': backport_int(file_data.get('busid', 0)),
+        }
+
+    def group_admin(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        sub_type = getattr(eventData, 'action', None)
+        if sub_type not in ('set', 'unset'):
+            sub_type = 'unset'
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'group_admin'
+        eventObj.rvData['sub_type'] = sub_type
+        eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+
+    def group_member_decrease(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        sub_type = getattr(eventData, 'action', None)
+        if sub_type not in ('leave', 'kick', 'kick_me'):
+            sub_type = 'leave'
+        operator_id = getattr(eventData, 'operator_id', None)
+        if operator_id is None:
+            operator_id = eventData.user_id
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'group_decrease'
+        eventObj.rvData['sub_type'] = sub_type
+        eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
+        eventObj.rvData['operator_id'] = setMappingIdDict(botHash, backport_int(operator_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+
+    def group_member_increase(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        sub_type = getattr(eventData, 'action', None)
+        if sub_type not in ('approve', 'invite'):
+            sub_type = 'approve'
+        operator_id = getattr(eventData, 'operator_id', None)
+        if operator_id is None:
+            operator_id = eventData.user_id
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'group_increase'
+        eventObj.rvData['sub_type'] = sub_type
+        eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
+        eventObj.rvData['operator_id'] = setMappingIdDict(botHash, backport_int(operator_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+
+    def group_ban(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        action = getattr(eventData, 'action', None)
+        sub_type = 'ban' if action in ('ban', 'enable') else 'lift_ban'
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'group_ban'
+        eventObj.rvData['sub_type'] = sub_type
+        operator_id = getattr(eventData, 'operator_id', None)
+        if operator_id is None:
+            operator_id = eventData.user_id
+        eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
+        eventObj.rvData['operator_id'] = setMappingIdDict(botHash, backport_int(operator_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+        eventObj.rvData['duration'] = backport_int(getattr(eventData, 'duration', 0) or 0)
+
+    def friend_add(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'friend_add'
+        eventObj.rvData['user_id'] = setMappingIdDict(
+            botHash,
+            backport_int(eventObj.plugin_event.data.user_id)
+        )
+
+    def group_message_recall(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'group_recall'
+        eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+        eventObj.rvData['operator_id'] = setMappingIdDict(botHash, backport_int(eventData.operator_id))
+        eventObj.rvData['message_id'] = setMappingIdDict(botHash, backport_int(eventData.message_id))
+
+    def private_message_recall(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'friend_recall'
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+        eventObj.rvData['message_id'] = setMappingIdDict(botHash, backport_int(eventData.message_id))
+
+    def poke(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'notify'
+        eventObj.rvData['sub_type'] = 'poke'
+        raw_group_id = getattr(eventData, 'group_id', None)
+        if raw_group_id not in (None, '', '-1', -1, 'None'):
+            eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(raw_group_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+        eventObj.rvData['target_id'] = setMappingIdDict(botHash, backport_int(eventData.target_id))
+
+    def group_lucky_king(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'notify'
+        eventObj.rvData['sub_type'] = 'lucky_king'
+        eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+        eventObj.rvData['target_id'] = setMappingIdDict(botHash, backport_int(eventData.target_id))
+
+    def group_honor(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'notice')
+        eventObj.rvData['notice_type'] = 'notify'
+        eventObj.rvData['sub_type'] = 'honor'
+        eventObj.rvData['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+        eventObj.rvData['honor_type'] = str(getattr(eventData, 'type', None) or 'talkative')
+
+    def friend_add_request(eventObj: rxEvent, **kwargs):
+        botHash = eventObj.plugin_event.bot_info.hash
+        eventData = eventObj.plugin_event.data
+        eventObj.rvData = build_event_base(botHash, eventObj.plugin_event, 'request')
+        eventObj.rvData['request_type'] = 'friend'
+        eventObj.rvData['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+        eventObj.rvData['comment'] = str(getattr(eventData, 'comment', '') or '')
+        eventObj.rvData['flag'] = str(getattr(eventData, 'flag', '') or '')
+
+    def group_add_request(eventObj: rxEvent, **kwargs):
+        eventObj.rvData = _group_request_event(eventObj, 'add')
+
+    def group_invite_request(eventObj: rxEvent, **kwargs):
+        eventObj.rvData = _group_request_event(eventObj, 'invite')
+
+
+def _group_request_event(eventObj, sub_type):
+    botHash = eventObj.plugin_event.bot_info.hash
+    eventData = eventObj.plugin_event.data
+    data = build_event_base(botHash, eventObj.plugin_event, 'request')
+    data['request_type'] = 'group'
+    data['sub_type'] = sub_type
+    data['group_id'] = setMappingIdDict(botHash, backport_int(eventData.group_id))
+    data['user_id'] = setMappingIdDict(botHash, backport_int(eventData.user_id))
+    data['comment'] = str(getattr(eventData, 'comment', '') or '')
+    data['flag'] = str(getattr(eventData, 'flag', '') or '')
+    return data
 
 
 class txEvent(object):
@@ -527,6 +770,7 @@ class txEvent(object):
         self.json = None
         self.funcType = None
         self.echo = None
+        self.has_echo = False
         self.params = None
         self.plugin_event = None
         self.Proc = OlivOSOnebotV11.main.ProcObj
@@ -537,8 +781,10 @@ class txEvent(object):
     def doInit(self):
         try:
             self.json = json.loads(self.raw)
+            if isinstance(self.json, dict):
+                self.echo = self.json.get('echo')
+                self.has_echo = 'echo' in self.json
             self.funcType = self.json['action']
-            self.echo = self.json.get('echo')
             if not isinstance(self.funcType, str) or len(self.funcType) <= 0 \
                     or self.funcType.startswith('_'):
                 raise ValueError('invalid action')
@@ -585,20 +831,53 @@ class txEvent(object):
                 self.Proc.log
             )
 
+    def build_response(self, status, retcode, data):
+        resData = {
+            'status': status,
+            'retcode': retcode,
+            'data': data,
+        }
+        if self.has_echo:
+            resData['echo'] = self.echo
+        return json.dumps(resData)
+
     def doRouter(self):
         try:
             if self.active:
-                if hasattr(actionRouter, self.funcType):
-                    getattr(actionRouter, self.funcType)(self)
-                    if self.active:
-                        resData = {}
-                        if self.echo is not None:
-                            resData['echo'] = self.echo
-                        resData['status'] = 'ok'
-                        resData['retcode'] = 0
-                        if self.rvData is not None:
-                            resData['data'] = self.rvData
-                        self.rvMsg = json.dumps(resData)
+                handler = getattr(actionRouter, self.funcType, None)
+                if not callable(handler):
+                    self.rvMsg = self.build_response('failed', 1404, None)
+                else:
+                    failed_code = None
+                    try:
+                        handler(self)
+                    except (KeyError, TypeError, ValueError) as e:
+                        skip_result = '%s\n%s' % (
+                            str(e),
+                            traceback.format_exc()
+                        )
+                        if self.Proc is not None:
+                            self.Proc.log(3, skip_result, [
+                                ('OlivOSOnebotV11', 'default')
+                            ])
+                        failed_code = 1400
+                    except Exception as e:
+                        skip_result = '%s\n%s' % (
+                            str(e),
+                            traceback.format_exc()
+                        )
+                        if self.Proc is not None:
+                            self.Proc.log(3, skip_result, [
+                                ('OlivOSOnebotV11', 'default')
+                            ])
+                        failed_code = 1500
+                    else:
+                        if not self.active:
+                            failed_code = 1500
+                    if failed_code is None:
+                        self.rvMsg = self.build_response('ok', 0, self.rvData)
+                    else:
+                        self.rvMsg = self.build_response('failed', failed_code, None)
             if self.hostType in ('ws', 'http'):
                 if self.rvMsg is not None:
                     self.ws.sendMessage(self.rvMsg)
@@ -610,9 +889,10 @@ class txEvent(object):
                 str(e),
                 traceback.format_exc()
             )
-            self.Proc.log(3, skip_result, [
-                ('OlivOSOnebotV11', 'default')
-            ])
+            if self.Proc is not None:
+                self.Proc.log(3, skip_result, [
+                    ('OlivOSOnebotV11', 'default')
+                ])
 
 
 class actionRouter(object):
@@ -775,17 +1055,15 @@ class actionRouter(object):
         if res is None:
             eventObj.active = False
         elif res['active']:
-            eventObj.rvData = {}
-            eventObj.rvData['online'] = res['data']['online']
-            eventObj.rvData['stat'] = {}
-            eventObj.rvData['stat'] = res['data']['status']['packet_received']
-            eventObj.rvData['stat'] = res['data']['status']['packet_sent']
-            eventObj.rvData['stat'] = res['data']['status']['packet_lost']
-            eventObj.rvData['stat'] = res['data']['status']['message_received']
-            eventObj.rvData['stat'] = res['data']['status']['message_sent']
-            eventObj.rvData['stat'] = res['data']['status']['disconnect_times']
-            eventObj.rvData['stat'] = res['data']['status']['lost_times']
-            eventObj.rvData['stat'] = res['data']['status']['last_message_time']
+            data = res.get('data') or {}
+            online = bool(data.get('online', False))
+            good = data.get('good')
+            if good is None:
+                good = online
+            eventObj.rvData = {
+                'online': online,
+                'good': bool(good),
+            }
         else:
             eventObj.active = False
 
@@ -794,12 +1072,14 @@ class actionRouter(object):
         if res is None:
             eventObj.active = False
         elif res['active']:
+            data = res.get('data') or {}
             eventObj.rvData = {}
-            eventObj.rvData['app_name'] = res['data']['name']
-            eventObj.rvData['app_full_name'] = res['data']['version_full']
-            eventObj.rvData['app_version'] = res['data']['version']
-            eventObj.rvData['coolq_directory'] = res['data']['path']
-            eventObj.rvData['runtime_os'] = res['data']['os']
+            eventObj.rvData['app_name'] = data.get('name')
+            eventObj.rvData['app_full_name'] = data.get('version_full')
+            eventObj.rvData['app_version'] = data.get('version')
+            eventObj.rvData['protocol_version'] = data.get('protocol_version') or 'v11'
+            eventObj.rvData['coolq_directory'] = data.get('path')
+            eventObj.rvData['runtime_os'] = data.get('os')
         else:
             eventObj.active = False
 
@@ -814,9 +1094,7 @@ class actionRouter(object):
         eventObj.plugin_event.send(
             send_type='private',
             target_id=getMappingIdDict(botHash, str(eventObj.params['user_id'])),
-            message=paraRvMapper(
-                eventObj.params['message']
-            )
+            message=build_send_message(eventObj.params)
         )
         eventObj.rvData = None
 
@@ -831,9 +1109,7 @@ class actionRouter(object):
         eventObj.plugin_event.send(
             send_type='group',
             target_id=getMappingIdDict(botHash, str(eventObj.params['group_id'])),
-            message=paraRvMapper(
-                eventObj.params['message']
-            ),
+            message=build_send_message(eventObj.params),
             host_id=getMappingIdDict(botHash, getHostIdDict(
                 botHash=botHash,
                 groupId=str(eventObj.params['group_id'])
@@ -867,9 +1143,7 @@ class actionRouter(object):
         eventObj.plugin_event.send(
             send_type=eventObj.params['message_type'],
             target_id=getMappingIdDict(botHash, tmp_targetId),
-            message=paraRvMapper(
-                eventObj.params['message']
-            ),
+            message=build_send_message(eventObj.params),
             host_id=getMappingIdDict(botHash, tmp_hostId)
         )
         eventObj.rvData = None
@@ -914,7 +1188,8 @@ class actionRouter(object):
 
     def set_group_whole_ban(eventObj):
         tmp_val = {
-            'group_id': str(eventObj.params['group_id'])
+            'group_id': str(eventObj.params['group_id']),
+            'enable': as_bool(eventObj.params.get('enable', True))
         }
         eventObj.plugin_event.set_group_whole_ban(**tmp_val)
         eventObj.rvData = None

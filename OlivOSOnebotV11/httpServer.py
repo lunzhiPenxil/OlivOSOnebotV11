@@ -8,7 +8,6 @@
 @Desc      :   None
 '''
 
-import hmac
 import http.server
 import json
 import re
@@ -19,6 +18,7 @@ import urllib.parse
 from contextlib import closing
 
 import OlivOSOnebotV11
+from . import protocolAPI
 
 serverList = []
 serverDict = {}
@@ -163,25 +163,12 @@ class httpRequestHandler(http.server.BaseHTTPRequestHandler):
         self.send_json_text(status, json.dumps(payload, ensure_ascii=False))
 
     def check_access_token(self, server_this, query_data):
-        token = server_this.get('access_token') or server_this.get('token') or ''
-        if not token:
-            return None
-        auth = self.headers.get('Authorization', '')
-        provided = None
-        if auth.lower().startswith('bearer '):
-            provided = auth[7:]
-        if provided is None:
-            values = query_data.get('access_token', [])
-            if isinstance(values, list) and len(values) >= 1:
-                provided = values[-1]
-        if provided is None:
-            return 401
-        if not hmac.compare_digest(
-            str(provided).encode('utf-8'),
-            str(token).encode('utf-8')
-        ):
-            return 403
-        return None
+        status = protocolAPI.check_request_auth(
+            server_this,
+            headers=self.headers,
+            query_data=query_data
+        )
+        return int(status) if status is not None else None
 
     def read_post_params(self):
         content_type = self.headers.get('Content-Type', '')
@@ -285,9 +272,15 @@ class httpThreadingServer(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
 
+class httpThreadingServerV6(httpThreadingServer):
+    address_family = socket.AF_INET6
+
+
 def create_server(server_this):
     port = int(server_this['port'])
-    server_obj = httpThreadingServer(('0.0.0.0', port), httpRequestHandler)
+    host = protocolAPI.get_host(server_this)
+    server_cls = httpThreadingServerV6 if ':' in host else httpThreadingServer
+    server_obj = server_cls((host, port), httpRequestHandler)
     server_obj.server_this = server_this
     return server_obj
 
@@ -302,7 +295,8 @@ def init_http(server_this):
         serverDict[str(server_this['port'])] = server_obj
         log(
             2,
-            '账号 [' + format_bot_info(server_this['hash']) + '] 运行于HTTP，请使用 [http://localhost:' +
+            '账号 [' + format_bot_info(server_this['hash']) + '] 运行于HTTP，请使用 [http://' +
+            protocolAPI.display_host(protocolAPI.get_host(server_this)) + ':' +
             str(server_this['port']) + '/] 进行调用'
         )
         server_obj.serve_forever()

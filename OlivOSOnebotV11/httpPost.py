@@ -59,6 +59,46 @@ def as_bool(value):
     return bool(value)
 
 
+def get_event_func_type(plugin_event):
+    plugin_info = getattr(plugin_event, 'plugin_info', None)
+    if isinstance(plugin_info, dict):
+        func_type = plugin_info.get('func_type')
+        if isinstance(func_type, str):
+            return func_type
+    event_data = getattr(plugin_event, 'data', None)
+    type_name = type(event_data).__name__
+    if type_name in ('friend_add_request', 'group_add_request', 'group_invite_request'):
+        return type_name
+    return None
+
+
+def handle_request_quick_actions(plugin_event, payload):
+    func_type = get_event_func_type(plugin_event)
+    if 'approve' not in payload or func_type not in (
+        'friend_add_request', 'group_add_request', 'group_invite_request'
+    ):
+        return
+    event_data = getattr(plugin_event, 'data', None)
+    if event_data is None:
+        return
+    flag = str(getattr(event_data, 'flag', '') or '')
+    approve = as_bool(payload.get('approve'))
+    if func_type == 'friend_add_request':
+        plugin_event.set_friend_add_request(
+            flag=flag,
+            approve=approve,
+            remark=str(payload.get('remark', '') or '')
+        )
+    else:
+        sub_type = 'invite' if func_type == 'group_invite_request' else 'add'
+        plugin_event.set_group_add_request(
+            flag=flag,
+            sub_type=sub_type,
+            approve=approve,
+            reason=str(payload.get('reason', '') or '')
+        )
+
+
 def build_quick_reply(plugin_event, payload):
     reply = payload.get('reply')
     if reply is None:
@@ -94,6 +134,14 @@ def handle_quick_actions(plugin_event, payload):
     event_data = getattr(plugin_event, 'data', None)
     if event_data is None:
         return
+    try:
+        handle_request_quick_actions(plugin_event, payload)
+    except Exception as e:
+        skip_result = '%s\n%s' % (
+            str(e),
+            traceback.format_exc()
+        )
+        log(3, skip_result)
     message_id = getattr(event_data, 'message_id', None)
     group_id = getattr(event_data, 'group_id', None)
     user_id = getattr(event_data, 'user_id', None)

@@ -129,7 +129,7 @@ def test_delete_msg_is_defined_once_and_invokes_plugin_event():
             {'group_id': 100, 'user_id': 42},
             {'group_id': '100', 'user_id': '42', 'duration': 1800},
         ),
-        ('set_group_whole_ban', {'group_id': 100}, {'group_id': '100'}),
+        ('set_group_whole_ban', {'group_id': 100}, {'group_id': '100', 'enable': True}),
         (
             'set_group_admin',
             {'group_id': 100, 'user_id': 42},
@@ -225,4 +225,4 @@ def test_registered_reply_event_is_reused():
 def test_action_event_can_be_built_with_plain_namespace():
     event = SimpleNamespace(params={'group_id': 100}, plugin_event=_Recorder(), active=True, rvData=None)
     actionRouter.set_group_whole_ban(event)
-    assert event.plugin_event.calls == [('set_group_whole_ban', {'group_id': '100'})]
+    assert event.plugin_event.calls == [('set_group_whole_ban', {'group_id': '100', 'enable': True})]

@@ -216,6 +216,13 @@ def test_websockets_server_handles_action_and_thread_safe_send(monkeypatch):
                 assert websocketServer.clientMapDict['bot-a'] == str(port)
                 assert websocketServer.clientDict[str(port)][0]['info']['hash'] == 'bot-a'
 
+                lifecycle = json.loads(await asyncio.wait_for(connection.recv(), timeout=2))
+                assert lifecycle['post_type'] == 'meta_event'
+                assert lifecycle['meta_event_type'] == 'lifecycle'
+                assert lifecycle['sub_type'] == 'connect'
+                assert lifecycle['self_id'] == 42
+                assert isinstance(lifecycle['time'], int)
+
                 await connection.send(json.dumps({
                     'action': 'get_login_info',
                     'echo': 'request-4',

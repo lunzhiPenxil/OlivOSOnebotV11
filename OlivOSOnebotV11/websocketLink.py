@@ -9,7 +9,9 @@
 '''
 
 import OlivOSOnebotV11
+from . import protocolAPI
 
+import json
 import time
 import uuid
 import websocket
@@ -48,6 +50,8 @@ class server(object):
         self.Proc_config['server_conf'] = server_conf
         self.Proc_config['hash'] = server_conf['hash']
         self.Proc_config['ws_path'] = ws_path
+        self.Proc_config['access_token'] = protocolAPI.get_access_token(server_conf)
+        self.Proc_config['reconnect_interval'] = protocolAPI.reconnect_interval(server_conf)
         self.Proc_config['bot_info'] = None
         self.Proc_data['ws_obj'] = None
         self.Proc_data['ws_item'] = None
@@ -64,7 +68,7 @@ class server(object):
         )
         while True:
             self.run_websocket_rx_connect_start()
-            time.sleep(2)
+            time.sleep(self.Proc_config['reconnect_interval'])
 
     def on_message(self, ws, message):
         actionObj = OlivOSOnebotV11.eventRouter.txEvent(
@@ -95,18 +99,39 @@ class server(object):
             str(self.Proc_config['ws_path']) + ' - connected for [' + self.Proc_config['hash'] + ']',
             [('OlivOSOnebotV11', 'default')]
         )
+        try:
+            lifecycle = OlivOSOnebotV11.eventRouter.build_lifecycle_event(self.Proc_config['hash'])
+            ws.send(json.dumps(lifecycle))
+        except Exception:
+            OlivOSOnebotV11.main.ProcObj.log(
+                3,
+                str(self.Proc_config['ws_path']) + ' - failed to send lifecycle for [' +
+                self.Proc_config['hash'] + ']',
+                [('OlivOSOnebotV11', 'default')]
+            )
 
     def run_pulse(self):
         pass
         return
 
+    def build_headers(self):
+        headers = {
+            'X-Client-Role': 'Universal',
+        }
+        bot_info = self.Proc_config.get('bot_info')
+        bot_id = getattr(bot_info, 'id', None)
+        if bot_id is not None:
+            headers['X-Self-ID'] = str(bot_id)
+        token = self.Proc_config.get('access_token')
+        if token:
+            headers['Authorization'] = 'Bearer ' + str(token)
+        return headers
+
     def run_websocket_rx_connect_start(self):
         websocket.enableTrace(False)
         ws = websocket.WebSocketApp(
             self.Proc_config['ws_path'],
-            header={
-                'X-Self-ID': str(self.Proc_config['bot_info'].id)
-            },
+            header=self.build_headers(),
             on_open=self.on_open,
             on_message=self.on_message,
             on_error=self.on_error,
@@ -117,6 +142,10 @@ class server(object):
         clientDict.setdefault(self.Proc_config['hash'], [])
         clientDict[self.Proc_config['hash']].append(ws)
         ws.run_forever()
+        try:
+            clientDict[self.Proc_config['hash']].remove(ws)
+        except (KeyError, ValueError):
+            pass
         self.Proc_data['ws_obj'] = None
         self.Proc_data['ws_item'] = None
         OlivOSOnebotV11.main.ProcObj.log(

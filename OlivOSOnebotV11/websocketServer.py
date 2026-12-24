@@ -9,6 +9,7 @@
 '''
 
 import asyncio
+import json
 import socket
 import threading
 import traceback
@@ -17,6 +18,7 @@ from contextlib import closing
 import websockets
 
 import OlivOSOnebotV11
+from . import protocolAPI
 
 server = None
 clientList = []
@@ -82,10 +84,13 @@ def start_websocket(confDict):
 
 
 class connectionAdapter(object):
-    def __init__(self, connection, server_port, path=None):
+    def __init__(self, connection, server_port, path=None, role='universal'):
         self.connection = connection
         self.server_port = int(server_port)
         self.path = path
+        self.role = role
+        self.accept_events = role in ('event', 'universal')
+        self.accept_actions = role in ('api', 'universal')
         self.address = getattr(connection, 'remote_address', None)
         self.data = None
         self.bot_hash = None
@@ -169,13 +174,33 @@ def unregister_client(adapter):
     )
 
 
+def resolve_connection_path(connection, path=None):
+    if isinstance(path, str) and path:
+        return path
+    value = getattr(connection, 'path', None)
+    if isinstance(value, str) and value:
+        return value
+    request = getattr(connection, 'request', None)
+    value = getattr(request, 'path', None)
+    if isinstance(value, str) and value:
+        return value
+    return '/'
+
+
 async def handle_connection(connection, server_port, path=None):
-    adapter = connectionAdapter(connection, server_port, path)
+    connection_path = resolve_connection_path(connection, path)
+    role = protocolAPI.ws_role(connection_path) or 'universal'
+    adapter = connectionAdapter(connection, server_port, connection_path, role)
     send_task = None
     try:
         register_client(adapter)
         send_task = asyncio.create_task(adapter.sendLoop())
+        if adapter.accept_events and adapter.bot_hash is not None:
+            lifecycle = OlivOSOnebotV11.eventRouter.build_lifecycle_event(adapter.bot_hash)
+            adapter.sendMessage(json.dumps(lifecycle))
         async for message in connection:
+            if not adapter.accept_actions:
+                continue
             if isinstance(message, bytes):
                 try:
                     message = message.decode('utf-8')
@@ -212,14 +237,58 @@ def create_handler(server_port):
 async def serve(server_this):
     global server
     server_port = int(server_this['port'])
+    host = protocolAPI.get_host(server_this)
     handler = create_handler(server_port)
-    async with websockets.serve(handler, '0.0.0.0', server_port, max_size=None) as server_obj:
+
+    async def process_request(*args):
+        connection = None
+        legacy = False
+        if len(args) == 2 and isinstance(args[0], str):
+            legacy = True
+            path = args[0]
+            request_headers = args[1]
+        elif len(args) == 2:
+            connection, request = args
+            path = getattr(request, 'path', '/')
+            request_headers = getattr(request, 'headers', None)
+        else:
+            path, request_headers = '/', None
+        rejection = None
+        if protocolAPI.ws_role(path) is None:
+            log(3, 'WebSocket 连接被拒绝：路径不受支持')
+            rejection = (404, 'Not Found')
+        else:
+            status = protocolAPI.check_request_auth(
+                server_this,
+                headers=request_headers,
+                path=path
+            )
+            if status is not None:
+                log(3, 'WebSocket 连接被拒绝：access_token 校验失败')
+                message = 'Unauthorized' if int(status) == 401 else 'Forbidden'
+                rejection = (int(status), message)
+        if rejection is None:
+            return None
+        if legacy:
+            return protocolAPI.rejection_response(rejection[0], rejection[1])
+        respond = getattr(connection, 'respond', None)
+        if callable(respond):
+            return respond(rejection[0], rejection[1])
+        return None
+
+    async with websockets.serve(
+        handler,
+        host,
+        server_port,
+        max_size=None,
+        process_request=process_request
+    ) as server_obj:
         server = server_obj
         tmp_bot_hash_info = format_bot_info(server_this['hash'])
         log(
             2,
-            '账号 [' + tmp_bot_hash_info + '] 运行于Websocket，请使用 [ws://localhost:' +
-            str(server_port) + '] 进行连接'
+            '账号 [' + tmp_bot_hash_info + '] 运行于Websocket，请使用 [ws://' +
+            protocolAPI.display_host(host) + ':' + str(server_port) + '] 进行连接'
         )
         await asyncio.Future()
 

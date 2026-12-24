@@ -590,7 +590,7 @@
           aria-labelledby="tab-forward_ws"
           data-panel="forward_ws"
         >
-          <p class="panel-description">为每个账号开启正向 WebSocket 服务，供 OneBot 客户端连接。</p>
+          <p class="panel-description">为每个账号开启正向 WebSocket 服务，支持 /、/api、/event 路径，并可按账号配置监听地址与 access_token 鉴权。</p>
           <div id="cards-forward_ws" class="cards"></div>
         </section>
         <section
@@ -601,7 +601,7 @@
           data-panel="reverse_ws"
           hidden
         >
-          <p class="panel-description">由插件主动连接你填写的 WebSocket 地址并接收事件与动作。</p>
+          <p class="panel-description">由插件主动连接你填写的 WebSocket 地址并接收事件与动作，可按账号配置鉴权令牌与重连间隔。</p>
           <div id="cards-reverse_ws" class="cards"></div>
         </section>
         <section
@@ -612,7 +612,7 @@
           data-panel="forward_http"
           hidden
         >
-          <p class="panel-description">为每个账号开启正向 HTTP API 服务，供 OneBot 客户端调用。</p>
+          <p class="panel-description">为每个账号开启正向 HTTP API 服务，可按账号配置监听地址与 access_token 鉴权。</p>
           <div id="cards-forward_http" class="cards"></div>
         </section>
         <section
@@ -916,6 +916,23 @@
         return { wrapper, input };
       }
 
+      function buildHostInput(section, id, value) {
+        const input = el('input', {
+          className: 'field-control',
+          attrs: {
+            id,
+            type: 'text',
+            placeholder: '0.0.0.0',
+            autocomplete: 'off',
+            spellcheck: 'false',
+            'data-section': section,
+            'data-field': 'host',
+          },
+        });
+        input.value = value || '';
+        return input;
+      }
+
       function renderAccountCard(section, account, index, routeData) {
         const fields = {};
         const idPrefix = `field-${section}-${index}`;
@@ -943,6 +960,17 @@
         const body = el('div', { className: 'field-grid' });
 
         if (section === 'forward_ws') {
+          const hostId = `${idPrefix}-host`;
+          const hostInput = buildHostInput(section, hostId, routeData.host);
+          fields.host = hostInput;
+          body.append(
+            makeField(
+              '监听地址',
+              hostId,
+              hostInput,
+              '留空监听 0.0.0.0（全部网络接口），也可填写 127.0.0.1 等地址。',
+            ),
+          );
           const portId = `${idPrefix}-port`;
           const built = buildPortField(
             section,
@@ -953,9 +981,24 @@
             '留空则在插件启动时自动分配可用端口。',
           );
           fields.port = built.input;
-          const field = makeField('监听端口', portId, built.input, built.hint);
-          field.classList.add('field-narrow');
-          body.append(field);
+          body.append(makeField('监听端口', portId, built.input, built.hint));
+          const tokenId = `${idPrefix}-token`;
+          const tokenBuilt = buildSecretControl(
+            section,
+            tokenId,
+            'access_token',
+            routeData.access_token,
+            '留空表示不启用鉴权',
+          );
+          fields.token = tokenBuilt.input;
+          body.append(
+            makeField(
+              '访问令牌（access_token）',
+              tokenId,
+              tokenBuilt.wrapper,
+              '启用后客户端需携带 Bearer 令牌或 access_token 查询参数。',
+            ),
+          );
         } else if (section === 'reverse_ws') {
           const pathBuilt = makePathField(
             section,
@@ -967,7 +1010,56 @@
           );
           fields.path = pathBuilt.pathList;
           body.append(pathBuilt.field);
+          const tokenId = `${idPrefix}-token`;
+          const tokenBuilt = buildSecretControl(
+            section,
+            tokenId,
+            'access_token',
+            routeData.access_token,
+            '留空表示不启用鉴权',
+          );
+          fields.token = tokenBuilt.input;
+          body.append(
+            makeField(
+              '访问令牌（access_token）',
+              tokenId,
+              tokenBuilt.wrapper,
+              '连接时通过 Authorization: Bearer 请求头携带。',
+            ),
+          );
+          const reconnectId = `${idPrefix}-reconnect`;
+          const reconnectInput = el('input', {
+            className: 'field-control',
+            attrs: {
+              id: reconnectId,
+              type: 'number',
+              min: '0.1',
+              max: '3600',
+              step: '0.1',
+              inputmode: 'decimal',
+              placeholder: '默认 2 秒',
+              'data-section': section,
+              'data-field': 'reconnect_interval',
+            },
+          });
+          reconnectInput.value =
+            routeData.reconnect_interval === null || routeData.reconnect_interval === undefined
+              ? ''
+              : String(routeData.reconnect_interval);
+          fields.reconnect = reconnectInput;
+          body.append(makeField('重连间隔（秒）', reconnectId, reconnectInput, '留空使用默认 2 秒。'));
         } else if (section === 'forward_http') {
+          const hostId = `${idPrefix}-host`;
+          const hostInput = buildHostInput(section, hostId, routeData.host);
+          fields.host = hostInput;
+          body.append(
+            makeField(
+              '监听地址',
+              hostId,
+              hostInput,
+              '留空监听 0.0.0.0（全部网络接口），也可填写 127.0.0.1 等地址。',
+            ),
+          );
           const portId = `${idPrefix}-port`;
           const portBuilt = buildPortField(
             section,
@@ -993,7 +1085,7 @@
               '访问令牌（access_token）',
               tokenId,
               tokenBuilt.wrapper,
-              '启用后请求需携带 Bearer 令牌或 access_token 参数。',
+              '启用后请求需携带 Bearer 令牌或 access_token 查询参数。',
             ),
           );
         } else {
@@ -1117,11 +1209,20 @@
           for (const hash of refs.keys()) {
             const fields = refs.get(hash);
             if (section === 'forward_ws') {
-              routes.forward_ws[hash] = { port: parseNullableNumber(fields.port.value) };
+              routes.forward_ws[hash] = {
+                host: fields.host.value.trim(),
+                port: parseNullableNumber(fields.port.value),
+                access_token: fields.token.value,
+              };
             } else if (section === 'reverse_ws') {
-              routes.reverse_ws[hash] = { path: fields.path.getValues() };
+              routes.reverse_ws[hash] = {
+                path: fields.path.getValues(),
+                access_token: fields.token.value,
+                reconnect_interval: parseNullableNumber(fields.reconnect.value),
+              };
             } else if (section === 'forward_http') {
               routes.forward_http[hash] = {
+                host: fields.host.value.trim(),
                 port: parseNullableNumber(fields.port.value),
                 access_token: fields.token.value,
               };
@@ -1176,7 +1277,7 @@
           setActiveSection(invalid.dataset.section);
           invalid.focus();
           showNotice(
-            '请检查输入格式：端口为 1 至 65535 的整数，超时为 0.1 至 3600 的秒数。',
+            '请检查输入格式：端口为 1 至 65535 的整数，超时与重连间隔为 0.1 至 3600 的秒数。',
             'error',
           );
           return;

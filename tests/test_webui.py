@@ -75,16 +75,20 @@ def _state_payload():
     return {
         'routes': {
             'forward_ws': {
-                'bot-a': {'port': 45000},
-                'bot-b': {'port': None},
+                'bot-a': {'host': '127.0.0.1', 'port': 45000, 'access_token': 'ws-token'},
+                'bot-b': {'host': '', 'port': None, 'access_token': ''},
             },
             'reverse_ws': {
-                'bot-a': {'path': ['ws://127.0.0.1:9000/onebot/v11/ws']},
-                'bot-b': {'path': []},
+                'bot-a': {
+                    'path': ['ws://127.0.0.1:9000/onebot/v11/ws'],
+                    'access_token': 'rws-token',
+                    'reconnect_interval': 3,
+                },
+                'bot-b': {'path': [], 'access_token': '', 'reconnect_interval': None},
             },
             'forward_http': {
-                'bot-a': {'port': 5800, 'access_token': 'token-a'},
-                'bot-b': {'port': None, 'access_token': ''},
+                'bot-a': {'host': 'localhost', 'port': 5800, 'access_token': 'token-a'},
+                'bot-b': {'host': '', 'port': None, 'access_token': ''},
             },
             'reverse_http': {
                 'bot-a': {
@@ -156,16 +160,20 @@ def test_state_returns_accounts_and_all_routes():
     ]
     assert result['routes'] == {
         'forward_ws': {
-            'bot-a': {'port': 43000},
-            'bot-b': {'port': 43001},
+            'bot-a': {'host': '', 'port': 43000, 'access_token': ''},
+            'bot-b': {'host': '', 'port': 43001, 'access_token': ''},
         },
         'reverse_ws': {
-            'bot-a': {'path': []},
-            'bot-b': {'path': ['ws://127.0.0.1:8080/ws']},
+            'bot-a': {'path': [], 'access_token': '', 'reconnect_interval': None},
+            'bot-b': {
+                'path': ['ws://127.0.0.1:8080/ws'],
+                'access_token': '',
+                'reconnect_interval': None,
+            },
         },
         'forward_http': {
-            'bot-a': {'port': 5700, 'access_token': 'legacy-token'},
-            'bot-b': {'port': None, 'access_token': ''},
+            'bot-a': {'host': '', 'port': 5700, 'access_token': 'legacy-token'},
+            'bot-b': {'host': '', 'port': None, 'access_token': ''},
         },
         'reverse_http': {
             'bot-a': {
@@ -178,6 +186,42 @@ def test_state_returns_accounts_and_all_routes():
     }
 
 
+def test_state_returns_extended_connection_fields():
+    proc = _setup_accounts()
+    main.confDict['bot-a'] = {
+        'hash': 'bot-a',
+        'host': '127.0.0.1',
+        'port': 43000,
+        'access_token': 'ws-token',
+    }
+    main.r_confDict['bot-a'] = {
+        'hash': 'bot-a',
+        'path': ['ws://127.0.0.1:8080/ws'],
+        'access_token': 'rws-token',
+        'reconnect_interval': 1.5,
+    }
+    main.httpConfDict['bot-a'] = {'hash': 'bot-a', 'host': '0.0.0.0', 'port': 5700, 'token': 'legacy'}
+
+    result = webuiAPI.build_state()
+
+    assert proc.restart_count == 0
+    assert result['routes']['forward_ws']['bot-a'] == {
+        'host': '127.0.0.1',
+        'port': 43000,
+        'access_token': 'ws-token',
+    }
+    assert result['routes']['reverse_ws']['bot-a'] == {
+        'path': ['ws://127.0.0.1:8080/ws'],
+        'access_token': 'rws-token',
+        'reconnect_interval': 1.5,
+    }
+    assert result['routes']['forward_http']['bot-a'] == {
+        'host': '0.0.0.0',
+        'port': 5700,
+        'access_token': 'legacy',
+    }
+
+
 def test_state_falls_back_to_defaults_for_missing_route_entries():
     proc = _Proc()
     main.ProcObj = proc
@@ -185,9 +229,21 @@ def test_state_falls_back_to_defaults_for_missing_route_entries():
 
     result = webuiAPI.build_state()
 
-    assert result['routes']['forward_ws']['bot-a'] == {'port': 55009}
-    assert result['routes']['reverse_ws']['bot-a'] == {'path': []}
-    assert result['routes']['forward_http']['bot-a'] == {'port': None, 'access_token': ''}
+    assert result['routes']['forward_ws']['bot-a'] == {
+        'host': '',
+        'port': 55009,
+        'access_token': '',
+    }
+    assert result['routes']['reverse_ws']['bot-a'] == {
+        'path': [],
+        'access_token': '',
+        'reconnect_interval': None,
+    }
+    assert result['routes']['forward_http']['bot-a'] == {
+        'host': '',
+        'port': None,
+        'access_token': '',
+    }
     assert result['routes']['reverse_http']['bot-a'] == {
         'path': [],
         'secret': '',
@@ -229,15 +285,30 @@ def test_save_updates_runtime_configs_writes_file_and_restarts():
     assert proc.restart_count == 1
 
     assert main.confDict == {
-        'bot-a': {'hash': 'bot-a', 'port': 45000},
+        'bot-a': {
+            'hash': 'bot-a',
+            'host': '127.0.0.1',
+            'port': 45000,
+            'access_token': 'ws-token',
+        },
         'bot-b': {'hash': 'bot-b', 'port': None},
     }
     assert main.r_confDict == {
-        'bot-a': {'hash': 'bot-a', 'path': ['ws://127.0.0.1:9000/onebot/v11/ws']},
+        'bot-a': {
+            'hash': 'bot-a',
+            'path': ['ws://127.0.0.1:9000/onebot/v11/ws'],
+            'access_token': 'rws-token',
+            'reconnect_interval': 3,
+        },
         'bot-b': {'hash': 'bot-b', 'path': []},
     }
     assert main.httpConfDict == {
-        'bot-a': {'hash': 'bot-a', 'port': 5800, 'access_token': 'token-a'},
+        'bot-a': {
+            'hash': 'bot-a',
+            'host': 'localhost',
+            'port': 5800,
+            'access_token': 'token-a',
+        },
         'bot-b': {'hash': 'bot-b', 'port': None},
     }
     assert main.r_httpConfDict == {
@@ -253,15 +324,30 @@ def test_save_updates_runtime_configs_writes_file_and_restarts():
     saved = json.loads(CONFIG_PATH.read_text(encoding='utf-8'))
     assert saved == {
         'route': [
-            {'hash': 'bot-a', 'port': 45000},
+            {
+                'hash': 'bot-a',
+                'host': '127.0.0.1',
+                'port': 45000,
+                'access_token': 'ws-token',
+            },
             {'hash': 'bot-b', 'port': None},
         ],
         'r-route': [
-            {'hash': 'bot-a', 'path': ['ws://127.0.0.1:9000/onebot/v11/ws']},
+            {
+                'hash': 'bot-a',
+                'path': ['ws://127.0.0.1:9000/onebot/v11/ws'],
+                'access_token': 'rws-token',
+                'reconnect_interval': 3,
+            },
             {'hash': 'bot-b', 'path': []},
         ],
         'http-route': [
-            {'hash': 'bot-a', 'port': 5800, 'access_token': 'token-a'},
+            {
+                'hash': 'bot-a',
+                'host': 'localhost',
+                'port': 5800,
+                'access_token': 'token-a',
+            },
             {'hash': 'bot-b', 'port': None},
         ],
         'r-http-route': [
@@ -275,8 +361,19 @@ def test_save_updates_runtime_configs_writes_file_and_restarts():
         ],
     }
     assert result['routes']['forward_http']['bot-a'] == {
+        'host': 'localhost',
         'port': 5800,
         'access_token': 'token-a',
+    }
+    assert result['routes']['forward_ws']['bot-a'] == {
+        'host': '127.0.0.1',
+        'port': 45000,
+        'access_token': 'ws-token',
+    }
+    assert result['routes']['reverse_ws']['bot-a'] == {
+        'path': ['ws://127.0.0.1:9000/onebot/v11/ws'],
+        'access_token': 'rws-token',
+        'reconnect_interval': 3,
     }
 
 
@@ -563,6 +660,125 @@ def test_save_rejects_invalid_access_token():
     assert proc.restart_count == 0
 
 
+@pytest.mark.parametrize('section,match', [
+    ('forward_ws', '正向 WS 访问令牌'),
+    ('reverse_ws', '反向 WS 访问令牌'),
+    ('forward_http', '访问令牌'),
+])
+def test_save_rejects_invalid_access_tokens_for_each_section(section, match):
+    proc = _setup_accounts()
+
+    with pytest.raises(webuiAPI.WebUIError, match=match):
+        webuiAPI.save_state(
+            {'routes': {section: {'bot-a': {'access_token': 'line\nbreak'}}}},
+            proc,
+        )
+
+    assert proc.restart_count == 0
+    assert 'access_token' not in main.confDict['bot-a']
+    assert 'access_token' not in main.r_confDict['bot-a']
+    assert main.httpConfDict['bot-a']['token'] == 'legacy-token'
+
+
+@pytest.mark.parametrize('host', [
+    '256.1.1.1',
+    'http://127.0.0.1',
+    '127.0.0.1:5700',
+    'bad host',
+    'a/b',
+    '*',
+    '::g',
+    'x' * 256,
+    123,
+    [],
+])
+@pytest.mark.parametrize('section,match', [
+    ('forward_ws', '正向 WS 监听地址'),
+    ('forward_http', '正向 HTTP 监听地址'),
+])
+def test_save_rejects_invalid_hosts(section, match, host):
+    proc = _setup_accounts()
+
+    with pytest.raises(webuiAPI.WebUIError, match=match):
+        webuiAPI.save_state(
+            {'routes': {section: {'bot-a': {'host': host}}}},
+            proc,
+        )
+
+    assert 'host' not in main.confDict['bot-a']
+    assert 'host' not in main.httpConfDict['bot-a']
+    assert proc.restart_count == 0
+    assert not CONFIG_PATH.exists()
+
+
+@pytest.mark.parametrize('section', ['forward_ws', 'forward_http'])
+@pytest.mark.parametrize('host,expected', [
+    ('127.0.0.1', '127.0.0.1'),
+    ('0.0.0.0', '0.0.0.0'),
+    ('localhost', 'localhost'),
+    ('::1', '::1'),
+    ('[::1]', '::1'),
+    ('example.local', 'example.local'),
+    ('   ', ''),
+])
+def test_save_accepts_valid_hosts(section, host, expected):
+    proc = _setup_accounts()
+
+    result = webuiAPI.save_state(
+        {'routes': {section: {'bot-a': {'host': host}}}},
+        proc,
+    )
+
+    target = main.confDict if section == 'forward_ws' else main.httpConfDict
+    if expected:
+        assert target['bot-a']['host'] == expected
+    else:
+        assert 'host' not in target['bot-a']
+    assert result['routes'][section]['bot-a']['host'] == expected
+
+
+def test_save_migrates_ws_tokens_and_normalizes_reconnect_interval():
+    proc = _setup_accounts()
+    main.confDict['bot-a'] = {'hash': 'bot-a', 'port': 43000, 'token': 'ws-legacy'}
+    main.r_confDict['bot-a'] = {'hash': 'bot-a', 'path': [], 'token': 'rws-legacy'}
+
+    webuiAPI.save_state(
+        {
+            'routes': {
+                'forward_ws': {'bot-a': {'port': 45003}},
+                'reverse_ws': {'bot-a': {'reconnect_interval': '1.5'}},
+            }
+        },
+        proc,
+    )
+
+    assert main.confDict['bot-a'] == {
+        'hash': 'bot-a',
+        'port': 45003,
+        'access_token': 'ws-legacy',
+    }
+    assert main.r_confDict['bot-a'] == {
+        'hash': 'bot-a',
+        'path': [],
+        'access_token': 'rws-legacy',
+        'reconnect_interval': 1.5,
+    }
+
+
+@pytest.mark.parametrize('interval', [0, -1, '0', '-2', 'abc', 'nan', 'inf', 3601, True, [], {}])
+def test_save_rejects_invalid_reconnect_intervals(interval):
+    proc = _setup_accounts()
+
+    with pytest.raises(webuiAPI.WebUIError, match='重连间隔'):
+        webuiAPI.save_state(
+            {'routes': {'reverse_ws': {'bot-a': {'reconnect_interval': interval}}}},
+            proc,
+        )
+
+    assert 'reconnect_interval' not in main.r_confDict['bot-a']
+    assert proc.restart_count == 0
+
+
 @pytest.mark.parametrize('section,entry', [
     ('forward_ws', {'port': 45000}),
     ('reverse_ws', {'path': []}),
@@ -705,8 +921,7 @@ def test_plain_menu_event_does_not_use_webui_handler(monkeypatch):
     proc = _setup_accounts()
     calls = []
     monkeypatch.setattr(webuiAPI, 'handle', lambda event, Proc: calls.append(event))
-    monkeypatch.setattr(main.platform, 'system', lambda: 'Linux')
-    event = _Event('OlivOSOnebotV11', 'OlivOSOnebotV11_001', webui=False)
+    event = _Event('OlivOSOnebotV11', 'legacy-menu-event', webui=False)
 
     main.Event.menu(event, proc)
 
